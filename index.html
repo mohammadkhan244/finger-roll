@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finger Roll</title>
+<meta name="claude:search" content="A piano practice tool that reads a screen-recorded Synthesia-style falling-notes video or a MIDI file and shows each note with a suggested finger number. Falling colored bars drop onto an on-screen keyboard, with slow-down, A–B looping and left, right or both hands. Works in Safari on iPad. Similar to Synthesia's finger hints or a piano roll.">
+<style>
+:root{color-scheme:dark;--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--ink:#e8eaf0;--muted:#9aa3b2;--acc:#7c5cff;--L:#4f8cff;--R:#ff9f43}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:var(--ink)}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer}
+button.on,button.primary{background:var(--acc);border-color:var(--acc);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.screen{display:none;height:100%;flex-direction:column}.screen.active{display:flex}
+.wrap{max-width:860px;margin:0 auto;padding:24px 16px;width:100%;overflow:auto;height:100%}
+h1{font-size:34px;line-height:1.05;margin:0 0 8px}h2{font-size:18px;margin:24px 0 8px}
+.muted,.tag{color:var(--muted)}.tag{font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label.file{display:inline-flex;align-items:center;background:var(--acc);border-radius:10px;padding:8px 16px;min-height:44px;font-weight:600;cursor:pointer}
+label.file.alt{background:var(--panel);border:1px solid var(--line)}
+label.file input{display:none}
+#msg{color:#ff8a8a;min-height:1.4em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<section id="home" class="screen active"><div class="wrap">
+<style>.song{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.song:first-child{border-top:0}</style>
+<h1>Finger Roll</h1>
+<p class="muted">Turn a falling-notes piano video into notes with finger numbers. Slow it down, loop a section, practice one hand.</p>
+<div class="card"><b>Screen-record the YouTube video.</b> On iPad, open Control Center → Screen Recording, play the song start to finish, then stop. Ads are skipped automatically. YouTube can only go up to 2× speed: record at 1× for best accuracy, or at 2× to save time and then pick "Recorded at 2×" on the next screen.<div class="row" style="margin-top:12px">
+<label class="file">Choose video<input type="file" id="vidIn" accept="video/*"></label>
+<label class="file alt">Choose MIDI file<input type="file" id="midIn" accept=".mid,.midi,audio/midi,audio/x-midi"></label></div>
+<p id="msg"></p></div>
+<h2>Saved songs</h2><div class="card" id="songs"></div>
+</div></section>
+
+<section id="cal" class="screen"><div class="wrap">
+<style>#calCanvas{width:100%;touch-action:none;border-radius:10px;background:#000;display:block}#calSeek{width:100%;margin:8px 0}input.txt{flex:1;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}</style>
+<h1>Line up the keyboard</h1>
+<p class="muted">Scrub to a moment where the keyboard shows. Drag the red box edges onto the top, bottom, left and right of the keys. Pick the first and last key shown. Each dot should sit on its own key. Scrub to a moment when keys are pressed: those keys get a big colored dot. If they don't, adjust the box.</p>
+<input type="range" id="calSeek" min="0" max="1" step="0.05" value="0" aria-label="Scrub video">
+<canvas id="calCanvas"></canvas>
+<p id="calStat" style="font-weight:600;margin:8px 0 0"></p><p id="calMsg" style="color:#ff8a8a;margin:4px 0 0"></p>
+<div class="row" style="margin-top:10px">
+<select id="preset" aria-label="Keyboard size"><option value="21,108">88 keys (A0–C8)</option><option value="28,103">76 keys (E1–G7)</option><option value="36,96">61 keys (C2–C7)</option><option value="36,84">49 keys (C2–C6)</option></select>
+<span class="tag">Lowest</span><select id="lowK"></select><span class="tag">Highest</span><select id="highK"></select></div>
+<div class="row" style="margin-top:10px">
+<input id="songName" class="txt" placeholder="Song name" aria-label="Song name">
+<select id="recSp" aria-label="Recorded at speed"><option value="1">Recorded at 1×</option><option value="1.5">Recorded at 1.5×</option><option value="2">Recorded at 2×</option></select>
+<select id="aSpeed" aria-label="Scan speed"><option value="2">Fast scan (2×)</option><option value="1">Careful scan (1×)</option></select>
+<button class="primary" id="goAnalyze">Find the notes</button></div>
+<p><button id="calBack">Back</button></p>
+</div></section>
+
+<section id="ana" class="screen"><div class="wrap">
+<style>.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0}.bar>div{height:100%;background:var(--acc);width:0}#anaBox video{width:100%;border-radius:10px}</style>
+<h1>Reading the keys…</h1><p class="muted">Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.</p>
+<div class="bar"><div id="prog"></div></div><p id="anaInfo" class="tag"></p>
+<div id="anaBox"></div>
+<button id="anaCancel">Cancel</button>
+</div></section>
+
+<section id="practice" class="screen">
+<style>
+.top,.bottom{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bottom{border-top:1px solid var(--line);border-bottom:0;flex-wrap:nowrap}
+#stage{flex:1;position:relative;min-height:0}
+#roll{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#pv{position:absolute;right:10px;top:10px;width:260px;max-width:40%;border-radius:8px;display:none}
+#seek{flex:1}
+.seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+#title{margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30%}
+</style>
+<div class="top">
+<button id="home2">‹ Songs</button><b id="title"></b>
+<div class="seg" id="hands"><button data-h="L">Left</button><button data-h="B" class="on">Both</button><button data-h="R">Right</button></div>
+<select id="speed" aria-label="Speed"><option value=".25">25%</option><option value=".4">40%</option><option value=".5">50%</option><option value=".6">60%</option><option value=".75">75%</option><option value=".9">90%</option><option value="1" selected>100%</option></select>
+<button id="loopA">Set A</button><button id="loopB">Set B</button><button id="loopT">Loop off</button>
+<button id="zoomT">Zoom in</button><button id="swap">Swap hands</button><button id="synthT">Tones</button><button id="muteV">Video sound</button><button id="vidT">Show video</button>
+<label class="file alt" id="addVid">Add video<input type="file" id="addVidIn" accept="video/*"></label>
+</div>
+<div id="stage"><canvas id="roll"></canvas><video id="pv" playsinline></video></div>
+<div class="bottom"><button id="play" class="primary" style="min-width:84px">Play</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position"><span id="clock" class="tag"></span></div>
+<div class="tag" style="padding:4px 10px 8px;background:var(--panel)">Tap the notes area to play or pause. While paused, tap a note to change its finger (1 = thumb … 5 = pinky).</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NM=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const isBlack=m=>[1,3,6,8,10].includes(((m%12)+12)%12);
+const nn=m=>NM[m%12]+(Math.floor(m/12)-1);
+const fmt=s=>{s=Math.max(0,s||0);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+const show=id=>document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));
+const msg=t=>{$('msg').textContent=t||''};
+
+/* storage */
+const KEY='fingerroll.songs';
+const loadSongs=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}};
+const saveSongs=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){msg('Could not save (storage full or blocked).')}};
+const upsertSong=s=>{const a=loadSongs().filter(x=>x.id!==s.id);a.unshift(s);saveSongs(a)};
+function renderSongs(){const a=loadSongs(),el=$('songs');el.innerHTML='';
+ if(!a.length){el.innerHTML='<span class="muted">None yet. Add a video or MIDI file above.</span>';return}
+ a.forEach(s=>{const d=document.createElement('div');d.className='song';
+  d.innerHTML='<div><b></b><div class="tag"></div></div><div class="row"><button>Practice</button><button>Delete</button></div>';
+  d.querySelector('b').textContent=s.name;d.querySelector('.tag').textContent=fmt(s.duration)+' · '+s.notes.length+' notes';
+  const [p,x]=d.querySelectorAll('button');p.onclick=()=>openPractice(s,null);
+  x.onclick=()=>{if(x.dataset.sure){saveSongs(loadSongs().filter(y=>y.id!==s.id));renderSongs()}else{x.dataset.sure=1;x.textContent='Tap again to delete'}};
+  el.appendChild(d)})}
+
+/* key geometry */
+function geom(lo,hi,L,R){const wh=[];for(let m=lo;m<=hi;m++)if(!isBlack(m))wh.push(m);
+ const ww=(R-L)/wh.length,keys={};wh.forEach((m,i)=>keys[m]={x:L+i*ww+ww/2,black:false});
+ for(let m=lo+1;m<hi;m++)if(isBlack(m))keys[m]={x:keys[m-1].x+ww/2,black:true};return{keys,ww}}
+
+/* key reading: mean color of a strip in each key, compared with that key's usual (unpressed) color */
+let frames=[],baseC=null,baseKey='';
+const hueOf=([r,g,b])=>{const mx=Math.max(r,g,b),c=mx-Math.min(r,g,b);if(!c)return 0;return((mx===r?((g-b)/c+6)%6:mx===g?(b-r)/c+2:(r-g)/c+4)*60)};
+const diff=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]));
+const LIT=.15;
+function keyGeom(){const lo=+$('lowK').value,hi=+$('highK').value;const g=geom(lo,hi,cal.L,cal.R);g.list=Object.keys(g.keys).map(Number);return g}
+function readKeys(c2,s,G){const kh=cal.B-cal.T,bands=[[.1,.4],[.7,.97]].map(([a,b])=>({y:Math.max(0,Math.round((cal.T+a*kh)*s)),n:Math.max(1,Math.round((b-a)*kh*s))}));
+ const x0=Math.max(0,Math.floor(cal.L*s)),sw=Math.max(1,Math.ceil(cal.R*s)-x0),D=bands.map(b=>c2.getImageData(x0,b.y,sw,b.n).data);
+ return G.list.map(m=>{const k=G.keys[m],bi=k.black?0:1,d=D[bi],n=bands[bi].n,xi=Math.round(k.x*s)-x0;let r=0,g=0,b=0,c=0;
+  for(let y=0;y<n;y++)for(let xx=Math.max(0,xi-1);xx<=Math.min(sw-1,xi+1);xx++){const i=(y*sw+xx)*4;r+=d[i];g+=d[i+1];b+=d[i+2];c++}
+  return c?[r/c/255,g/c/255,b/c/255]:[0,0,0]})}
+function getBase(G){const k=JSON.stringify([cal,G.list[0],G.list[G.list.length-1]]);if(k===baseKey&&baseC)return baseC;if(!frames.length)return null;
+ const all=frames.map(f=>readKeys(f.x,f.s,G));baseC=G.list.map((m,i)=>[0,1,2].map(ch=>{const v=all.map(a=>a[i][ch]).sort((a,b)=>a-b);return v[v.length>>1]}));baseKey=k;return baseC}
+async function grabFrames(){frames=[];baseC=null;baseKey='';const W=vid.videoWidth,s=Math.min(1,960/W),n=15;$('calSeek').disabled=true;
+ for(let i=0;i<n;i++){$('calStat').textContent='Learning what this keyboard looks like… '+Math.round(100*i/n)+'%';await seekTo(vid.duration*(.04+.92*i/(n-1)));
+  const c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(vid.videoHeight*s);const x=c.getContext('2d',{willReadFrequently:true});
+  try{x.drawImage(vid,0,0,c.width,c.height)}catch(e){}frames.push({x,s})}
+ $('calSeek').disabled=false}
+/* calibration */
+const vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.preload='auto';
+const park=()=>{vid.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(vid)};park();
+let vidURL=null;const cal={L:0,R:0,T:0,B:0};const cc=$('calCanvas'),cx=cc.getContext('2d');
+for(const id of['lowK','highK']){const s=$(id);for(let m=21;m<=108;m++)if(!isBlack(m))s.add(new Option(nn(m),m))}
+$('lowK').value=21;$('highK').value=108;
+$('preset').onchange=e=>{const[a,b]=e.target.value.split(',');$('lowK').value=a;$('highK').value=b;drawCal()};
+$('lowK').onchange=$('highK').onchange=()=>drawCal();
+$('calSeek').oninput=e=>{vid.currentTime=+e.target.value};
+vid.addEventListener('seeked',()=>drawCal());vid.addEventListener('loadeddata',()=>drawCal());
+$('calBack').onclick=()=>show('home');
+$('vidIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;msg('Loading video…');
+ if(vidURL)URL.revokeObjectURL(vidURL);vidURL=URL.createObjectURL(f);
+ $('songName').value=f.name.replace(/\.[^.]+$/,'');
+ vid.onloadedmetadata=()=>{const w=vid.videoWidth,h=vid.videoHeight;Object.assign(cal,{L:0,R:w,T:Math.round(h*.8),B:Math.round(h*.97)});
+  $('calSeek').max=vid.duration;msg('');$('calMsg').textContent='';show('cal');grabFrames().then(()=>{const t=Math.min(vid.duration/2,8);$('calSeek').value=t;vid.currentTime=t})};
+ vid.onerror=()=>msg('This video could not be opened.');vid.src=vidURL;vid.load()};
+function drawCal(){if(!vid.videoWidth||!$('cal').classList.contains('active'))return;
+ const w=vid.videoWidth,h=vid.videoHeight,d=devicePixelRatio||1,cw=cc.clientWidth||800;
+ cc.width=cw*d;cc.height=cw*h/w*d;const s=cc.width/w;cx.setTransform(s,0,0,s,0,0);
+ try{cx.drawImage(vid,0,0,w,h)}catch(e){}
+ const lo=+$('lowK').value,hi=+$('highK').value;if(hi<=lo||cal.R-cal.L<20||cal.B-cal.T<8)return;const G=keyGeom(),{keys,ww}=G;
+ const base=frames.length&&!$('calSeek').disabled?getBase(G):null,now=base?readKeys(cx,s,G):null;
+ cx.lineWidth=1/s;cx.strokeStyle='rgba(124,92,255,.9)';
+ for(let m=lo;m<=hi;m++)if(!keys[m].black){const x=keys[m].x-ww/2;cx.beginPath();cx.moveTo(x,cal.T);cx.lineTo(x,cal.B);cx.stroke()}
+ cx.lineWidth=4/s;cx.strokeStyle='#ff3b6b';cx.strokeRect(cal.L,cal.T,cal.R-cal.L,cal.B-cal.T);
+ const yB=cal.T+.25*(cal.B-cal.T),yW=cal.T+.85*(cal.B-cal.T);let lit=0,match=0;
+ G.list.forEach((m,i)=>{const k=keys[m],y=k.black?yB:yW,dd=now?diff(now[i],base[i]):0,on=dd>LIT;if(on)lit++;else match++;
+  cx.beginPath();cx.arc(k.x,y,(on?Math.min(ww*.45,14*vid.videoWidth/cc.clientWidth):3/s),0,7);cx.fillStyle=on?'#ff3b6b':'#00e0a0';cx.fill();if(on){cx.lineWidth=2/s;cx.strokeStyle='#fff';cx.stroke()}});
+ if(!base)return;const pct=Math.round(100*match/G.list.length);
+ $('calStat').textContent='Keyboard match '+pct+'% · '+lit+' key'+(lit===1?'':'s')+' pressed in this frame';
+ $('calStat').style.color=pct<60?'#ff8a8a':'#7ee2b8';
+ $('calMsg').textContent=pct<60?'This frame doesn\'t look like the keyboard. If it is the keyboard, the box or key range is off.':lit>12?'Lots of keys look pressed. The box may be overlapping something other than the keys.':''}
+let drag=null;
+const calPt=e=>{const r=cc.getBoundingClientRect(),k=vid.videoWidth/r.width;return{x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k,k}};
+cc.onpointerdown=e=>{const p=calPt(e),d={L:Math.abs(p.x-cal.L),R:Math.abs(p.x-cal.R),T:Math.abs(p.y-cal.T),B:Math.abs(p.y-cal.B)};
+ let bd=36*p.k;drag=null;for(const s in d)if(d[s]<bd){bd=d[s];drag=s}if(drag)cc.setPointerCapture(e.pointerId)};
+cc.onpointermove=e=>{if(!drag)return;const p=calPt(e);cal[drag]=Math.round(drag==='L'||drag==='R'?Math.max(0,Math.min(vid.videoWidth,p.x)):Math.max(0,Math.min(vid.videoHeight,p.y)));drawCal()};
+cc.onpointerup=cc.onpointercancel=()=>{drag=null};
+addEventListener('resize',()=>drawCal());
+
+/* analysis */
+let stopAna=false;$('anaCancel').onclick=()=>{stopAna=true};
+const hd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+const circMean=hs=>{let x=0,y=0;hs.forEach(h=>{x+=Math.cos(h*Math.PI/180);y+=Math.sin(h*Math.PI/180)});return(Math.atan2(y,x)*180/Math.PI+360)%360};
+const seekTo=t=>new Promise(r=>{const to=setTimeout(r,1500);vid.addEventListener('seeked',()=>{clearTimeout(to);r()},{once:true});vid.currentTime=t});
+$('goAnalyze').onclick=async()=>{
+ const lo=+$('lowK').value,hi=+$('highK').value;if(hi-lo<12)return;
+ stopAna=false;show('ana');$('anaBox').appendChild(vid);vid.style.cssText='';
+ const G=keyGeom(),base=getBase(G);if(!base){show('cal');$('calMsg').textContent='Still learning the keyboard. Wait a moment and try again.';return}
+ const W=vid.videoWidth,H=vid.videoHeight,oc=document.createElement('canvas');oc.width=W;oc.height=H;
+ const ox=oc.getContext('2d',{willReadFrequently:true}),list=G.list,st={},notes=[];let skipped=0,seen=0;list.forEach(m=>st[m]={on:false,s:0,h:[]});
+ const push=(m,S,t)=>{if(t-S.s>=.04)notes.push({p:m,s:S.s,e:t,hue:circMean(S.h)})};
+ const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
+  const px=cur.map((c,i)=>{const lit=diff(c,base[i])>LIT;if(!lit)ok++;return{lit,h:hueOf(c)}});
+  if(ok<list.length*.6){skipped++;return}
+  list.forEach((m,i)=>{const q=px[i];if(!q)return;const S=st[m];
+   if(q.lit){if(!S.on){S.on=true;S.s=t;S.h=[]}S.h.push(q.h)}
+   else if(S.on){S.on=false;push(m,S,t)}})};
+ await seekTo(0);vid.playbackRate=+$('aSpeed').value;vid.muted=true;
+ await new Promise(res=>{const rv='requestVideoFrameCallback' in vid;let done=false;const fin=()=>{if(!done){done=true;res()}};vid.onended=fin;
+  const next=()=>rv?vid.requestVideoFrameCallback(step):requestAnimationFrame(()=>step());
+  function step(now,meta){if(done)return;if(stopAna){vid.pause();return fin()}const t=meta?meta.mediaTime:vid.currentTime;sample(t);
+   $('prog').style.width=(100*t/vid.duration)+'%';$('anaInfo').textContent=fmt(t)+' / '+fmt(vid.duration)+' · '+notes.length+' notes found'+(skipped?' · skipping non-keyboard frames (ads)':'');
+   if(vid.ended)return fin();next()}
+  vid.play().then(next).catch(err=>{msg('Could not play the video: '+err.message);stopAna=true;fin()})});
+ vid.onended=null;vid.pause();park();
+ if(stopAna){show('home');return}
+ list.forEach(m=>{if(st[m].on)push(m,st[m],vid.duration)});
+ if(!notes.length||notes.length<vid.duration/20){const fps=seen/(vid.duration/ +$('aSpeed').value),sk=seen?skipped/seen:1;
+  $('calMsg').textContent=!seen?'The video never played, so no frames were read. Try again, or re-save the recording in Photos.':
+   sk>.7?'Found '+notes.length+' notes. '+Math.round(sk*100)+'% of frames did not look like the keyboard. Scrub to a pressed key and check that it gets a big dot; adjust the box or key range until it does.':
+   fps<8?'Found '+notes.length+' notes. Your iPad only read '+fps.toFixed(1)+' frames a second, so notes were missed. Pick Careful scan (1×) and try again.':
+   'Found only '+notes.length+' notes. Scrub to a pressed key: if it gets no big dot, move the box so it sits on the keys, not the area above them.';
+  if(!notes.length){show('cal');drawCal();return}}
+ const rs=+$('recSp').value;if(rs!==1)notes.forEach(n=>{n.s*=rs;n.e*=rs});
+ handsByHue(notes);finish($('songName').value||'Untitled',notes,vid.duration*rs,rs===1?vidURL:null)};
+function handsByHue(ns){const split=()=>ns.forEach(n=>n.hand=n.p<60?'L':'R');if(ns.length<2)return split();
+ const lo=ns.reduce((a,b)=>a.p<b.p?a:b),hi=ns.reduce((a,b)=>a.p>b.p?a:b);let c=[lo.hue,hi.hue];
+ const lab=()=>ns.map(n=>hd(n.hue,c[0])<=hd(n.hue,c[1])?0:1);
+ for(let it=0;it<15;it++){const l=lab();c=c.map((v,k)=>{const g=ns.filter((n,i)=>l[i]===k).map(n=>n.hue);return g.length?circMean(g):v})}
+ if(hd(c[0],c[1])<25)return split();const l=lab();
+ const av=[0,1].map(k=>{const ps=ns.filter((n,i)=>l[i]===k).map(n=>n.p);return ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:99});
+ const left=av[0]<=av[1]?0:1;ns.forEach((n,i)=>n.hand=l[i]===left?'L':'R')}
+
+/* fingering: span table (semitones) MinPrac,MinComf,MinRel,MaxRel,MaxComf,MaxPrac */
+const T={'1-2':[-5,-3,1,5,8,10],'1-3':[-4,-2,3,7,10,12],'1-4':[-3,-1,5,9,12,14],'1-5':[-1,1,7,10,13,15],'2-3':[1,1,1,2,3,5],'2-4':[1,1,3,4,5,7],'2-5':[2,2,5,6,8,10],'3-4':[1,1,1,2,2,4],'3-5':[1,1,3,4,5,7],'4-5':[1,1,1,2,3,5]};
+function pc(p1,f1,p2,f2){if(f1===f2)return p1===p2?0:6;if(f1>f2)[p1,f1,p2,f2]=[p2,f2,p1,f1];
+ const d=p2-p1,[a,b,c,e,f,g]=T[f1+'-'+f2];let k=0;
+ if(d<c)k+=c-d;if(d>e)k+=d-e;if(d<b)k+=2*(b-d);if(d>f)k+=2*(d-f);if(d<a)k+=10*(a-d);if(d>g)k+=10*(d-g);if(f1===1&&d<0)k+=1;return k}
+const combos=n=>{const o=[],rec=(s,a)=>{if(a.length===n)return o.push(a.slice());for(let f=s;f<=5;f++){a.push(f);rec(f+1,a);a.pop()}};rec(1,[]);return o};
+const CB=[[],1,2,3,4,5].map((_,n)=>n?combos(n):[]);
+function finger(all,hand){const ns=all.filter(n=>n.hand===hand).sort((a,b)=>a.s-b.s);if(!ns.length)return;const sg=hand==='L'?-1:1,ev=[];
+ ns.forEach(n=>{const l=ev[ev.length-1];if(l&&n.s-l.t<.06)l.ns.push(n);else ev.push({t:n.s,ns:[n]})});
+ ev.forEach(e=>{e.ns.sort((a,b)=>sg*(a.p-b.p));const k=e.ns.length;e.use=k>5?[0,1,2,3,4].map(i=>e.ns[Math.round(i*(k-1)/4)]):e.ns;e.q=e.use.map(n=>sg*n.p);
+  e.c=CB[e.use.length].map(fs=>{let ic=0;for(let i=1;i<fs.length;i++)ic+=pc(e.q[i-1],fs[i-1],e.q[i],fs[i]);fs.forEach((f,i)=>{if(isBlack(e.use[i].p))ic+=f===1?1.5:f===5?.5:0});return{fs,ic}})});
+ let prev=ev[0].c.map(c=>({cost:c.ic,back:-1}));const bk=[prev];
+ for(let i=1;i<ev.length;i++){const A=ev[i-1],B=ev[i],gap=B.t-A.t,k=gap>1?.3:gap>.5?.6:1,la=A.q.length-1,lb=B.q.length-1;
+  const cur=B.c.map(cb=>{let best=1e9,bi=0;A.c.forEach((ca,j)=>{const v=prev[j].cost+k*(pc(A.q[0],ca.fs[0],B.q[0],cb.fs[0])+pc(A.q[la],ca.fs[la],B.q[lb],cb.fs[lb]))/2;if(v<best){best=v;bi=j}});return{cost:best+cb.ic,back:bi}});
+  bk.push(cur);prev=cur}
+ let bi=prev.reduce((b,x,i)=>x.cost<prev[b].cost?i:b,0);
+ for(let i=ev.length-1;i>=0;i--){const e=ev[i];e.ns.forEach(n=>n.f=0);e.use.forEach((n,j)=>n.f=e.c[bi].fs[j]);bi=bk[i][bi].back}}
+function finish(name,notes,dur,url){notes.sort((a,b)=>a.s-b.s);finger(notes,'L');finger(notes,'R');
+ const s={id:''+Date.now(),name,duration:dur,notes:notes.map(n=>[n.p,+n.s.toFixed(3),+n.e.toFixed(3),n.hand,n.f||0])};upsertSong(s);openPractice(s,url)}
+
+/* MIDI */
+function parseMidi(buf){const d=new DataView(buf);let p=0;const str=n=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(d.getUint8(p+i));return s};
+ if(str(4)!=='MThd')throw Error('Not a MIDI file');const hl=d.getUint32(4),ntr=d.getUint16(10),div=d.getUint16(12);p=8+hl;
+ if(div&0x8000)throw Error('This MIDI timing format is not supported');const tempos=[],tracks=[];
+ for(let t=0;t<ntr&&p<d.byteLength;t++){const id=str(4),len=d.getUint32(p+4);p+=8;const end=p+len;if(id!=='MTrk'){p=end;continue}
+  let tick=0,rs=0;const on={},ns=[];const vlq=()=>{let v=0,b;do{b=d.getUint8(p++);v=(v<<7)|(b&127)}while(b&128);return v};
+  while(p<end){tick+=vlq();let s=d.getUint8(p);if(s&128){p++;if(s<0xF0)rs=s}else s=rs;
+   if(s===0xFF){const ty=d.getUint8(p++),l=vlq();if(ty===0x51)tempos.push([tick,(d.getUint8(p)<<16)|(d.getUint8(p+1)<<8)|d.getUint8(p+2)]);p+=l}
+   else if(s===0xF0||s===0xF7)p+=vlq();
+   else{const hi=s&0xF0,ch=s&15,a=d.getUint8(p++),b=(hi===0xC0||hi===0xD0)?0:d.getUint8(p++),k=ch*128+a;
+    if(ch===9)continue;
+    if(hi===0x90&&b>0)(on[k]=on[k]||[]).push(tick);
+    else if(hi===0x80||(hi===0x90&&b===0)){const st=on[k]&&on[k].shift();if(st!==undefined)ns.push({p:a,ts:st,te:tick,ch})}}}
+  p=end;tracks.push(ns)}
+ tempos.sort((a,b)=>a[0]-b[0]);
+ const sec=tk=>{let s=0,lt=0,us=500000;for(const[t,u]of tempos){if(t>tk)break;s+=(t-lt)*us/div/1e6;lt=t;us=u}return s+(tk-lt)*us/div/1e6};
+ let gs=tracks.filter(t=>t.length);if(gs.length===1){const by={};gs[0].forEach(n=>(by[n.ch]=by[n.ch]||[]).push(n));gs=Object.values(by)}
+ const out=[];if(gs.length>=2){const av=gs.map(g=>g.reduce((a,n)=>a+n.p,0)/g.length),li=av.indexOf(Math.min(...av));gs.forEach((g,i)=>g.forEach(n=>out.push({p:n.p,s:sec(n.ts),e:sec(n.te),hand:i===li?'L':'R'})))}
+ else gs.flat().forEach(n=>out.push({p:n.p,s:sec(n.ts),e:sec(n.te),hand:n.p<60?'L':'R'}));
+ return out.filter(n=>n.p>=21&&n.p<=108)}
+$('midIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const ns=parseMidi(await f.arrayBuffer());if(!ns.length)throw Error('No notes in this file');msg('');
+  finish(f.name.replace(/\.[^.]+$/,''),ns,Math.max(...ns.map(n=>n.e))+1,null)}catch(err){msg(err.message)}};
+
+/* practice */
+const rc=$('roll'),rx=rc.getContext('2d'),pv=$('pv'),COL={L:'#4f8cff',R:'#ff9f43'};
+let zoom=false,songRange=[21,108],song=null,N=[],playing=false,speed=1,handSel='B',loop={a:null,b:null,on:false},synthOn=true,hasVid=false,clockT=0,lastPerf=0,lastT=0,range=[21,108],rects=[],dpr=1,ac=null;
+function openPractice(s,url){song=s;N=s.notes.map(a=>({p:a[0],s:a[1],e:a[2],hand:a[3],f:a[4]})).sort((a,b)=>a.s-b.s);$('title').textContent=s.name;
+ setVideo(url);synthOn=!hasVid;loop={a:null,b:null,on:false};
+ let lo=Math.min(...N.map(n=>n.p))-2,hi=Math.max(...N.map(n=>n.p))+2;lo=Math.max(21,lo);hi=Math.min(108,hi);while(isBlack(lo))lo--;while(isBlack(hi))hi++;songRange=[lo,hi];range=zoom?songRange:[21,108];
+ $('seek').max=s.duration;playing=false;seek(0);show('practice');resize();upd()}
+function setVideo(url){hasVid=!!url;if(url){pv.src=url;pv.muted=false;pv.playbackRate=speed}else{pv.removeAttribute('src');pv.load();pv.style.display='none'}}
+const now=()=>hasVid?pv.currentTime:playing?clockT+(performance.now()-lastPerf)/1000*speed:clockT;
+function seek(t){t=Math.max(0,Math.min(song.duration,t));if(hasVid)pv.currentTime=t;clockT=t;lastPerf=performance.now();lastT=t}
+function ensureAudio(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function tone(p,dur){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;dur=Math.min(Math.max(dur,.15),4);
+ o.type='triangle';o.frequency.value=440*2**((p-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.15,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.05)}
+function play(){ensureAudio();clockT=now();lastPerf=performance.now();playing=true;if(hasVid){pv.playbackRate=speed;pv.play().catch(()=>{})}$('play').textContent='Pause'}
+function pause(){clockT=now();playing=false;if(hasVid)pv.pause();$('play').textContent='Play'}
+pv.onended=pause;
+$('play').onclick=()=>playing?pause():play();
+$('seek').oninput=e=>seek(+e.target.value);
+$('speed').onchange=e=>{clockT=now();lastPerf=performance.now();speed=+e.target.value;if(hasVid)pv.playbackRate=speed};
+$('hands').onclick=e=>{const h=e.target.dataset.h;if(!h)return;handSel=h;upd()};
+$('loopA').onclick=()=>{loop.a=now();upd()};
+$('loopB').onclick=()=>{loop.b=now();upd()};
+$('loopT').onclick=()=>{if(loop.a==null||loop.b==null||loop.b<=loop.a){$('loopT').textContent='Set A then B';return}loop.on=!loop.on;if(loop.on)seek(loop.a);upd()};
+$('zoomT').onclick=()=>{zoom=!zoom;range=zoom?songRange:[21,108];$('zoomT').textContent=zoom?'All 88 keys':'Zoom in'};
+$('swap').onclick=()=>{N.forEach(n=>n.hand=n.hand==='L'?'R':'L');finger(N,'L');finger(N,'R');persist()};
+$('synthT').onclick=()=>{synthOn=!synthOn;ensureAudio();upd()};
+$('muteV').onclick=()=>{pv.muted=!pv.muted;upd()};
+$('vidT').onclick=()=>{pv.style.display=pv.style.display==='block'?'none':'block';upd()};
+$('addVidIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=now();pause();setVideo(URL.createObjectURL(f));pv.addEventListener('loadedmetadata',()=>seek(t),{once:true});upd()};
+$('home2').onclick=()=>{pause();renderSongs();show('home')};
+function upd(){document.querySelectorAll('#hands button').forEach(b=>b.classList.toggle('on',b.dataset.h===handSel));
+ $('loopA').textContent=loop.a==null?'Set A':'A '+fmt(loop.a);$('loopB').textContent=loop.b==null?'Set B':'B '+fmt(loop.b);
+ $('loopT').textContent=loop.on?'Loop on':'Loop off';$('loopT').classList.toggle('on',loop.on);
+ $('synthT').classList.toggle('on',synthOn);$('synthT').textContent=synthOn?'Tones on':'Tones off';
+ $('muteV').style.display=$('vidT').style.display=hasVid?'':'none';$('addVid').style.display=hasVid?'none':'';
+ $('muteV').classList.toggle('on',!pv.muted);$('vidT').classList.toggle('on',pv.style.display==='block')}
+function persist(){song.notes=N.map(n=>[n.p,n.s,n.e,n.hand,n.f]);upsertSong(song)}
+function resize(){dpr=devicePixelRatio||1;const r=rc.getBoundingClientRect();rc.width=r.width*dpr;rc.height=r.height*dpr}
+addEventListener('resize',resize);
+const act=h=>handSel==='B'||handSel===h;
+rc.onpointerdown=e=>{if(playing){pause();return}const r=rc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ for(let i=rects.length-1;i>=0;i--){const q=rects[i];if(x>=q.x&&x<=q.x+q.w&&y>=q.y0-10&&y<=q.y0+q.h+10){q.n.f=q.n.f%5+1;persist();return}}play()};
+addEventListener('keydown',e=>{if(e.code==='Space'&&$('practice').classList.contains('active')&&e.target.tagName!=='INPUT'){e.preventDefault();playing?pause():play()}});
+function rr(x,y,w,h,r){rx.beginPath();rx.roundRect?rx.roundRect(x,y,w,h,Math.min(r,h/2)):rx.rect(x,y,w,h)}
+function draw(t){const W=rc.width/dpr,H=rc.height/dpr;rx.setTransform(dpr,0,0,dpr,0,0);rx.fillStyle='#0f1115';rx.fillRect(0,0,W,H);
+ const{keys,ww}=geom(range[0],range[1],0,W),kh=Math.min(H*.24,150),hy=H-kh,WIN=3,Y=tt=>hy-(tt-t)/WIN*hy;
+ rx.fillStyle='#1d212a';for(let m=range[0];m<=range[1];m++)if(m%12===0)rx.fillRect(keys[m].x-ww/2,0,1,hy);
+ if(loop.a!=null&&loop.b>loop.a){rx.fillStyle='rgba(124,92,255,.18)';const ya=Y(loop.a),yb=Y(loop.b);if(ya>0&&ya<hy)rx.fillRect(0,ya,W,2);if(yb>0&&yb<hy)rx.fillRect(0,yb,W,2)}
+ rects=[];rx.textAlign='center';rx.textBaseline='middle';
+ for(const n of N){if(n.s>t+WIN)break;if(n.e<t)continue;const k=keys[n.p];if(!k)continue;const a=act(n.hand),y1=Math.min(hy,Y(n.s)),y0=Math.max(0,Y(n.e));if(y1<=y0)continue;
+  const bw=k.black?ww*.62:ww*.86,x=k.x-bw/2;rx.globalAlpha=a?1:.12;rx.fillStyle=COL[n.hand];rr(x,y0,bw,y1-y0,4);rx.fill();rx.globalAlpha=1;
+  if(a&&n.f){const r=Math.max(7,Math.min(bw*.48,14)),cy=y1-r-2;rx.fillStyle='#fff';rx.beginPath();rx.arc(k.x,cy,r,0,7);rx.fill();rx.fillStyle='#111';rx.font='700 '+(r*1.3|0)+'px system-ui';rx.fillText(n.f,k.x,cy+1)}
+  if(a)rects.push({n,x,y0,w:bw,h:y1-y0})}
+ const on={};for(const n of N){if(n.s>t)break;if(n.e>t)on[n.p]=n}
+ for(const blk of[false,true])for(let m=range[0];m<=range[1];m++){const k=keys[m];if(k.black!==blk)continue;const an=on[m],lit=an&&act(an.hand),bw=blk?ww*.62:ww,h=blk?kh*.6:kh,x=k.x-bw/2;
+  rx.fillStyle=lit?COL[an.hand]:blk?'#111':'#f4f4f4';rx.fillRect(x+(blk?0:.5),hy,bw-(blk?0:1),h);
+  if(lit&&an.f){const fs=Math.min(bw*.85,24)|0;rx.fillStyle=blk?'#fff':'#111';rx.font='700 '+fs+'px system-ui';rx.fillText(an.f,k.x,hy+h-fs)}}
+ rx.fillStyle='#7c5cff';rx.fillRect(0,hy-2,W,3);
+ rx.fillStyle='#777';rx.font='11px system-ui';rx.textBaseline='alphabetic';for(let m=range[0];m<=range[1];m++)if(m%12===0)rx.fillText(nn(m),keys[m].x,H-5)}
+function frame(){if(song&&$('practice').classList.contains('active')){let t=now();
+  if(playing){if(loop.on&&loop.b>loop.a&&t>=loop.b){seek(loop.a);t=loop.a}
+   else if(t>=song.duration)pause();
+   else{if(synthOn&&t>lastT&&t-lastT<.5)for(const n of N){if(n.s>t)break;if(n.s>lastT&&act(n.hand))tone(n.p,(n.e-n.s)/speed)}lastT=t}}
+  draw(t);$('seek').value=t;$('clock').textContent=fmt(t)+' / '+fmt(song.duration)}
+ requestAnimationFrame(frame)}
+renderSongs();requestAnimationFrame(frame);
+}
+</script>
+</body></html>
