@@ -11,7 +11,7 @@ Or download [`index.html`](index.html) and open it in a browser.
 | Device | Needs |
 |---|---|
 | iPad / iPhone | Safari on iPadOS / iOS **15 or later** (tested on iPadOS 17.7) |
-| Computer | Current Chrome, Edge, Firefox or Safari |
+| Computer | Current Chrome, Edge, Firefox or Safari (live capture works best in Chrome or Edge) |
 
 The claude.ai version of this tool needs iPadOS 26.2+, so on older iPads use the GitHub link above.
 
@@ -19,7 +19,12 @@ The claude.ai version of this tool needs iPadOS 26.2+, so on older iPads use the
 
 ## How to use it (about 5 minutes)
 
-### 1. Record the video
+### 1a. On a computer: capture live (no recording)
+In Chrome or Edge: paste the YouTube link, click **1. Open video**, then **2. Share the tab** and pick the YouTube tab. Play the video so Finger Roll can find the keyboard, restart it from the beginning, tap **Start reading notes**, and tap **Stop and save** at the end. Ads are cut out automatically.
+
+Then tap **Share** next to the song to save it as a file, and open that file on your iPad with **Import song file**. You can send song files to friends too, so they don't have to scan anything.
+
+### 1b. On iPad: record the video
 On iPad, open **Control Center → Screen Recording**, play the YouTube tutorial from start to finish, then stop.
 - Record at **1× speed** for the best results. 2× works too; just tell Finger Roll on the next screen.
 - Ads are skipped automatically, so you don't need to trim them.
