@@ -38,7 +38,7 @@ label.file input{display:none}
 <section id="cal" class="screen"><div class="wrap">
 <style>#calCanvas{width:100%;touch-action:none;border-radius:10px;background:#000;display:block}#calSeek{width:100%;margin:8px 0}input.txt{flex:1;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}</style>
 <h1>Line up the keyboard</h1>
-<p class="muted">Scrub to a moment where the keyboard shows. Drag the red box edges onto the top, bottom, left and right of the keys. Pick the first and last key shown. Each dot should sit on its own key. Scrub to a moment when keys are pressed: those keys get a big colored dot. If they don't, adjust the box.</p>
+<p class="muted">Finger Roll tries to find the keyboard for you. If the red box is off, drag its edges onto the top, bottom, left and right of the keys and pick the keyboard size. Each dot should sit on its own key. Scrub to a moment when keys are pressed: those keys get a big colored dot. If they don't, adjust the box.</p>
 <input type="range" id="calSeek" min="0" max="1" step="0.05" value="0" aria-label="Scrub video">
 <canvas id="calCanvas"></canvas>
 <p id="calStat" style="font-weight:600;margin:8px 0 0"></p><p id="calMsg" style="color:#ff8a8a;margin:4px 0 0"></p>
@@ -132,6 +132,26 @@ async function grabFrames(){frames=[];baseC=null;baseKey='';const W=vid.videoWid
   const c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(vid.videoHeight*s);const x=c.getContext('2d',{willReadFrequently:true});
   try{x.drawImage(vid,0,0,c.width,c.height)}catch(e){}frames.push({x,s})}
  $('calSeek').disabled=false}
+/* auto-find the keyboard: rows where dark (black keys) and light (white keys) alternate, then light rows below */
+function detectKB(f){const x=f.x,w=x.canvas.width,h=x.canvas.height,d=x.getImageData(0,0,w,h).data;
+ const cls=i=>{const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>150&&mx-mn<.35*mx?1:mx<80?2:0};
+ const runsOf=y=>{const R=[];let cur=-1,st=0,gap=0;for(let i=0;i<=w;i++){let k=i<w?cls((y*w+i)*4):-2;
+   if(k===0){gap++;if(gap>4&&cur!==0){if(cur>=0)R.push([cur,st,i-gap+1]);cur=0;st=i-gap+1}continue}
+   if(k!==cur){if(cur>=0)R.push([cur,st,cur===0?i:i-gap]);cur=k;st=i-(cur===0?0:0)}gap=0}return R};
+ const alt=R=>{let n=0,a=-1,b=-1,c=[];for(let i=1;i<R.length-1;i++)if(R[i][0]===2&&R[i-1][0]===1&&R[i+1][0]===1&&R[i][2]-R[i][1]>=3){n++;c.push((R[i][1]+R[i][2])/2);if(a<0)a=R[i-1][1];b=R[i+1][2]}return{n,a,b,c}};
+ const rows=[];for(let y=0;y<h;y++)rows.push(alt(runsOf(y)));
+ let best=null,s0=-1;for(let y=0;y<=h;y++){const ok=y<h&&rows[y].n>=15;if(ok&&s0<0)s0=y;if(!ok&&s0>=0){if(!best||y-s0>best[1]-best[0])best=[s0,y];s0=-1}}
+ if(!best||best[1]-best[0]<3)return null;const mid=rows[best[0]+Math.floor((best[1]-best[0])*.3)];let L=mid.a,R=mid.b;if(R-L<w*.2)return null;
+ let B=best[1];for(let y=best[1];y<h;y++){let br=0;for(const r of runsOf(y))if(r[0]===1)br+=Math.max(0,Math.min(r[2],R)-Math.max(r[1],L));if(br<.6*(R-L))break;B=y+1}
+ if(B-best[0]<1.25*(best[1]-best[0]))return null;
+ const yw=(best[1]+B)>>1,br=x=>cls((yw*w+x)*4)===1,grow=(x,dir)=>{let gap=0,last=x;for(let i=x;i>=0&&i<w;i+=dir){if(br(i)){last=i;gap=0}else if(++gap>4)break}return last};
+ L=grow(L,-1);R=grow(R-1,1)+1; return{L:L/f.s,R:R/f.s,T:best[0]/f.s,B:B/f.s,c:mid.c.map(v=>v/f.s)}}
+function autoDetect(){const res=frames.map(detectKB).filter(Boolean);if(res.length<3)return false;
+ const med=k=>{const v=res.map(r=>r[k]).sort((a,b)=>a-b);return Math.round(v[v.length>>1])};
+ Object.assign(cal,{L:med('L'),R:med('R'),T:med('T'),B:med('B')});const fit=p=>{const[lo,hi]=p.split(',').map(Number),{keys,ww}=geom(lo,hi,cal.L,cal.R),bc=Object.values(keys).filter(k=>k.black).map(k=>k.x);let e=0,n=0;
+  res.forEach(r=>r.c.forEach(x=>{let m=1e9;for(const y of bc)m=Math.min(m,Math.abs(x-y));e+=Math.min(m/ww,1);n++}));return n?e/n:1};
+ const P=['21,108','28,103','36,96','36,84'].map(p=>[fit(p),p]).sort((a,b)=>a[0]-b[0])[0];
+ $('preset').value=P[1];const[a,b]=P[1].split(',');$('lowK').value=a;$('highK').value=b;return P[0]<.2}
 /* calibration */
 const vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.preload='auto';
 const park=()=>{vid.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(vid)};park();
@@ -147,7 +167,9 @@ $('vidIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return
  if(vidURL)URL.revokeObjectURL(vidURL);vidURL=URL.createObjectURL(f);
  $('songName').value=f.name.replace(/\.[^.]+$/,'');
  vid.onloadedmetadata=()=>{const w=vid.videoWidth,h=vid.videoHeight;Object.assign(cal,{L:0,R:w,T:Math.round(h*.8),B:Math.round(h*.97)});
-  $('calSeek').max=vid.duration;msg('');$('calMsg').textContent='';show('cal');grabFrames().then(()=>{const t=Math.min(vid.duration/2,8);$('calSeek').value=t;vid.currentTime=t})};
+  $('calSeek').max=vid.duration;msg('');$('calMsg').textContent='';show('cal');grabFrames().then(()=>{const ok=autoDetect();$('calMsg').style.color=ok?'#7ee2b8':'';
+  $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. Scrub to a pressed key to double-check, then tap Find the notes.':'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size.';
+  const t=Math.min(vid.duration/2,8);$('calSeek').value=t;vid.currentTime=t})};
  vid.onerror=()=>msg('This video could not be opened.');vid.src=vidURL;vid.load()};
 function drawCal(){if(!vid.videoWidth||!$('cal').classList.contains('active'))return;
  const w=vid.videoWidth,h=vid.videoHeight,d=devicePixelRatio||1,cw=cc.clientWidth||800;
@@ -164,7 +186,7 @@ function drawCal(){if(!vid.videoWidth||!$('cal').classList.contains('active'))re
  if(!base)return;const pct=Math.round(100*match/G.list.length);
  $('calStat').textContent='Keyboard match '+pct+'% · '+lit+' key'+(lit===1?'':'s')+' pressed in this frame';
  $('calStat').style.color=pct<60?'#ff8a8a':'#7ee2b8';
- $('calMsg').textContent=pct<60?'This frame doesn\'t look like the keyboard. If it is the keyboard, the box or key range is off.':lit>12?'Lots of keys look pressed. The box may be overlapping something other than the keys.':''}
+ if(pct<60||lit>12)$('calMsg').style.color='';if(pct<60||lit>12)$('calMsg').textContent=pct<60?'This frame doesn\'t look like the keyboard. If it is the keyboard, the box or key range is off.':lit>12?'Lots of keys look pressed. The box may be overlapping something other than the keys.':''}
 let drag=null;
 const calPt=e=>{const r=cc.getBoundingClientRect(),k=vid.videoWidth/r.width;return{x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k,k}};
 cc.onpointerdown=e=>{const p=calPt(e),d={L:Math.abs(p.x-cal.L),R:Math.abs(p.x-cal.R),T:Math.abs(p.y-cal.T),B:Math.abs(p.y-cal.B)};

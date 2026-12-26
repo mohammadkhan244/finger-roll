@@ -20,8 +20,8 @@ Then tap **Choose video** and pick the recording. If you have a MIDI file for th
 
 ![Home screen](screenshots/1-home.png)
 
-### 2. Line up the keyboard
-Drag the **red box** edges onto the keys: the top edge sits just under any colored strip, and the bottom edge sits at the bottom of the keys. Choose the keyboard size (most videos show 88 keys).
+### 2. Check the keyboard
+Finger Roll **finds the keyboard and its size for you**: a red box around the keys, with a dot on every key. If the box is off, drag its edges onto the keys and pick the keyboard size.
 
 **Check it before you scan:** scrub to a moment when keys are pressed. Those keys get a **big red dot**, and the line under the video should read *Keyboard match 90%+*. If the pressed keys get no dot, move the box.
 
