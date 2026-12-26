@@ -38,7 +38,8 @@ Keep the tab open and the screen on. A 5-minute song takes about 2½ minutes on 
 | To… | Do this |
 |---|---|
 | Play / pause | Tap anywhere on the notes, tap **Play**, or press the space bar |
-| Slow down | Pick a speed (25%–100%) |
+| Slow down | Pick a speed (25%–100%). Each song remembers its speed, so you pick up where you left off |
+| Come back to a spot | Tap **★ Bookmark**, then tap the bookmark to jump there. **Edit** renames or deletes them |
 | Repeat a hard part | **Set A** at the start, **Set B** at the end, then **Loop on** |
 | Practice one hand | **Left**, **Both** or **Right** |
 | Fix a finger number | Pause, then tap the note to cycle through 1–5 |

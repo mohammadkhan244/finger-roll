@@ -80,6 +80,7 @@ label.file input{display:none}
 <button id="zoomT">Zoom in</button><button id="swap">Swap hands</button><button id="synthT">Tones</button><button id="muteV">Video sound</button><button id="vidT">Show video</button>
 <label class="file alt" id="addVid">Add video<input type="file" id="addVidIn" accept="video/*"></label>
 </div>
+<div class="top" id="bmBar"><button id="bmAdd">★ Bookmark</button><div id="bmList" class="row" style="flex:1"></div><button id="bmEdit">Edit</button></div>
 <div id="stage"><canvas id="roll"></canvas><video id="pv" playsinline></video></div>
 <div class="bottom"><button id="play" class="primary" style="min-width:84px">Play</button><input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position"><span id="clock" class="tag"></span></div>
 <div class="tag" style="padding:4px 10px 8px;background:var(--panel)">Tap the notes area to play or pause. While paused, tap a note to change its finger (1 = thumb … 5 = pinky).</div>
@@ -286,10 +287,10 @@ $('midIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
 /* practice */
 const rc=$('roll'),rx=rc.getContext('2d'),pv=$('pv'),COL={L:'#4f8cff',R:'#ff9f43'};
 let zoom=false,songRange=[21,108],song=null,N=[],playing=false,speed=1,handSel='B',loop={a:null,b:null,on:false},synthOn=true,hasVid=false,clockT=0,lastPerf=0,lastT=0,range=[21,108],rects=[],dpr=1,ac=null;
-function openPractice(s,url){song=s;N=s.notes.map(a=>({p:a[0],s:a[1],e:a[2],hand:a[3],f:a[4]})).sort((a,b)=>a.s-b.s);$('title').textContent=s.name;
+function openPractice(s,url){song=s;speed=s.speed||1;for(const o of $('speed').options)o.selected=+o.value===speed;bmEditing=false;N=s.notes.map(a=>({p:a[0],s:a[1],e:a[2],hand:a[3],f:a[4]})).sort((a,b)=>a.s-b.s);$('title').textContent=s.name;
  setVideo(url);synthOn=!hasVid;loop={a:null,b:null,on:false};
  let lo=Math.min(...N.map(n=>n.p))-2,hi=Math.max(...N.map(n=>n.p))+2;lo=Math.max(21,lo);hi=Math.min(108,hi);while(isBlack(lo))lo--;while(isBlack(hi))hi++;songRange=[lo,hi];range=zoom?songRange:[21,108];
- $('seek').max=s.duration;playing=false;seek(0);show('practice');resize();upd()}
+ $('seek').max=s.duration;playing=false;seek(0);show('practice');resize();upd();renderBm()}
 function setVideo(url){hasVid=!!url;if(url){pv.src=url;pv.muted=false;pv.playbackRate=speed}else{pv.removeAttribute('src');pv.load();pv.style.display='none'}}
 const now=()=>hasVid?pv.currentTime:playing?clockT+(performance.now()-lastPerf)/1000*speed:clockT;
 function seek(t){t=Math.max(0,Math.min(song.duration,t));if(hasVid)pv.currentTime=t;clockT=t;lastPerf=performance.now();lastT=t}
@@ -302,7 +303,7 @@ function pause(){clockT=now();playing=false;if(hasVid)pv.pause();$('play').textC
 pv.onended=pause;
 $('play').onclick=()=>playing?pause():play();
 $('seek').oninput=e=>seek(+e.target.value);
-$('speed').onchange=e=>{clockT=now();lastPerf=performance.now();speed=+e.target.value;if(hasVid)pv.playbackRate=speed};
+$('speed').onchange=e=>{clockT=now();lastPerf=performance.now();speed=+e.target.value;if(hasVid)pv.playbackRate=speed;song.speed=speed;persist()};
 $('hands').onclick=e=>{const h=e.target.dataset.h;if(!h)return;handSel=h;upd()};
 $('loopA').onclick=()=>{loop.a=now();upd()};
 $('loopB').onclick=()=>{loop.b=now();upd()};
@@ -320,6 +321,15 @@ function upd(){document.querySelectorAll('#hands button').forEach(b=>b.classList
  $('synthT').classList.toggle('on',synthOn);$('synthT').textContent=synthOn?'Tones on':'Tones off';
  $('muteV').style.display=$('vidT').style.display=hasVid?'':'none';$('addVid').style.display=hasVid?'none':'';
  $('muteV').classList.toggle('on',!pv.muted);$('vidT').classList.toggle('on',pv.style.display==='block')}
+let bmEditing=false;
+function renderBm(){const L=$('bmList'),bm=song.bm||[];L.innerHTML='';$('bmEdit').style.display=bm.length?'':'none';$('bmEdit').textContent=bmEditing?'Done':'Edit';
+ if(!bm.length){L.innerHTML='<span class="tag">Tap ★ Bookmark to mark a spot you want to come back to.</span>';return}
+ bm.forEach((b,i)=>{if(bmEditing){const inp=document.createElement('input'),x=document.createElement('button');inp.value=b.name;inp.className='txt';inp.style.cssText='flex:none;width:9em';inp.setAttribute('aria-label','Bookmark name');
+   inp.oninput=()=>{b.name=inp.value;persist()};x.textContent='×';x.setAttribute('aria-label','Delete bookmark');x.onclick=()=>{bm.splice(i,1);persist();renderBm()};L.append(inp,x)}
+  else{const c=document.createElement('button');c.textContent=(b.name||'Bookmark')+' · '+fmt(b.t);c.onclick=()=>seek(b.t);L.append(c)}})}
+$('bmAdd').onclick=()=>{const t=now(),bm=song.bm=song.bm||[];if(!bm.some(b=>Math.abs(b.t-t)<1)){bm.push({t,name:'Bookmark '+(bm.length+1)});bm.sort((a,b)=>a.t-b.t);persist()}
+ renderBm();$('bmAdd').textContent='Saved ✓';setTimeout(()=>$('bmAdd').textContent='★ Bookmark',1200)};
+$('bmEdit').onclick=()=>{bmEditing=!bmEditing;renderBm()};
 function persist(){song.notes=N.map(n=>[n.p,n.s,n.e,n.hand,n.f]);upsertSong(song)}
 function resize(){dpr=devicePixelRatio||1;const r=rc.getBoundingClientRect();rc.width=r.width*dpr;rc.height=r.height*dpr}
 addEventListener('resize',resize);
