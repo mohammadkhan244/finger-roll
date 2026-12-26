@@ -283,7 +283,7 @@ $('goAnalyze').onclick=async()=>{
  const push=(m,S,t)=>{if(t-S.s<.07)return;const L=S.last;if(L&&S.s-L.e<.05){L.e=t;return}const n={p:m,s:S.s,e:t,hue:circMean(S.h)};notes.push(n);S.last=n};
  const B2=base.map(p=>p.map(c=>c.slice()));let lastPx=null,lastValid=true,lastDraw=0;
  $('anaBar').classList.toggle('indet',live);$('anaOct').style.display=live&&partialOct?'':'none';$('anaOct').textContent='This video shows only part of the keyboard, so the octave is a guess ('+nn(+$('lowK').value)+'–'+nn(+$('highK').value)+'). If the note names here don\'t match the video, fix it afterwards with Octave − / + on the practice screen.';$('anaPct').textContent=live?'0:00':'0%';
- let prevCur=null,stillSince=null,awaySince=null,autoEnd='';
+ let prevCur=null,stillSince=null,awaySince=null,autoEnd='',badSince=null,lastCheck=0,relearned=0;
  /* live: finish on our own once the video has stopped (picture frozen 8s) or left the keyboard for good (60s) */
  const watchEnd=(cur,valid,r)=>{if(!live||!notes.length)return;
   if(!valid){awaySince=awaySince??r;stillSince=null;if(r-awaySince>60){autoEnd='The video left the keyboard for a minute, so Finger Roll finished.';stopAna=true}return}awaySince=null;
@@ -291,7 +291,13 @@ $('goAnalyze').onclick=async()=>{
   if(moved)stillSince=null;else{stillSince=stillSince??r;if(r-stillSince>8){autoEnd='The video stopped, so Finger Roll finished and released the tab.';stopAna=true}}};
  const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
   const px=cur.map((c,i)=>{const J=judge(c,B2[i]);if(J.ok)ok++;return J});
-  lastPx=px;lastValid=ok>=list.length*.6;watchEnd(cur,lastValid,performance.now()/1000);if(!lastValid){skipped++;return}
+  lastPx=px;lastValid=ok>=list.length*.6;const rn=performance.now()/1000;
+  /* lots of keys look changed for 2s+: if the picture still shows a keyboard in the same place (e.g. YouTube's pause shading was there when we learned it), relearn; if not, it's an ad */
+  const nLit=px.filter(q=>q.lit).length;
+  if(!lastValid||nLit>list.length*.25){badSince=badSince??rn;if(rn-badSince>2&&rn-lastCheck>1){lastCheck=rn;const sc=Math.min(1,960/W),fc=document.createElement('canvas');fc.width=Math.round(W*sc);fc.height=Math.round(H*sc);const fx=fc.getContext('2d',{willReadFrequently:true});fx.drawImage(ox.canvas,0,0,fc.width,fc.height);
+   const k=detectKB({x:fx,s:sc});if(k&&Math.abs(k.L-cal.L)<(cal.R-cal.L)*.05&&Math.abs(k.T-cal.T)<(cal.B-cal.T)*.5){cur.forEach((c,i)=>{B2[i]=c.map(a=>a.slice())});list.forEach(m=>{st[m].on=false});px.forEach(q=>q.lit=false);relearned++;badSince=null;lastValid=true}}}
+  else badSince=null;
+  watchEnd(cur,lastValid,rn);if(!lastValid){skipped++;return}
   list.forEach((m,i)=>{const q=px[i],S=st[m];
    if(q.quiet)for(let j=0;j<2;j++)for(let ch=0;ch<3;ch++)B2[i][j][ch]=B2[i][j][ch]*.97+cur[i][j][ch]*.03;
    if(q.lit&&S.on&&t-S.s>8){B2[i]=cur[i].map(a=>a.slice());S.on=false;return}
