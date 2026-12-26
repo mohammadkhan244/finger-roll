@@ -68,6 +68,7 @@ label.file input{display:none}
 <section id="ana" class="screen"><div class="wrap">
 <style>.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0}.bar>div{height:100%;background:var(--acc);width:0}#anaBox video{width:160px;border-radius:8px}.bar.indet>div{width:30%!important;animation:slide 1.6s linear infinite}@keyframes slide{from{margin-left:-30%}to{margin-left:100%}}canvas.av{width:100%;display:block;border-radius:10px;background:#000}</style>
 <h1>Reading the keys…</h1><p class="muted">Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.</p>
+<p id="anaOct" class="tag" style="display:none;color:#ffd27a"></p>
 <input id="liveName" class="txt" placeholder="Song name (optional)" aria-label="Song name" style="display:none;width:100%;margin:8px 0">
 <div class="row" style="justify-content:space-between;align-items:baseline;margin-top:8px"><b id="anaPct" style="font-size:30px"></b><span id="anaInfo" class="tag"></span></div>
 <div class="bar" id="anaBar"><div id="prog"></div></div>
@@ -202,14 +203,14 @@ $('lowK').onchange=$('highK').onchange=()=>drawCal();
 $('calSeek').oninput=e=>{vid.currentTime=+e.target.value};
 vid.addEventListener('seeked',()=>drawCal());vid.addEventListener('loadeddata',()=>drawCal());
 $('calBack').onclick=()=>{if(live)endLive();show('home')};
-function afterGrab(){const ok=autoDetect();if(live&&ok&&$('preset').value!=='custom')return true;$('calMsg').style.color=ok?'#7ee2b8':'';
- $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. '+(live?'Check the C labels match the video, then tap Start reading notes and press play on YouTube.':'Scrub to a pressed key to double-check, then tap Find the notes.'):'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size'+(live?', then tap Start reading notes and press play on YouTube.':'.');return false}
+function afterGrab(){const ok=autoDetect();if(live&&ok){partialOct=$('preset').value==='custom';return true}$('calMsg').style.color=ok?'#7ee2b8':'';
+ $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. '+(live?'Check the C labels match the video, then tap Start reading notes and press play on YouTube.':'Scrub to a pressed key to double-check, then tap Find the notes.'):'Couldn\'t find the keyboard on its own. Drag the red box onto the keys and pick the keyboard size'+(live?'. Reading hasn\'t started yet: tap the big ▶ Start reading notes button below, then press play on YouTube.':'.');return false}
 /* live capture (computers only: iPad Safari can't share the screen) */
-let live=false,stream=null,livePrev=0;
+let live=false,stream=null,livePrev=0,partialOct=false;
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
 if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!isIOS)$('liveCard').style.display='';
 function setLive(on){live=on;$('liveName').style.display=on?'':'none';if(on)$('liveName').value='';['calSeek','recSp','aSpeed'].forEach(id=>$(id).style.display=on?'none':'');
- $('goAnalyze').textContent=on?'Start reading notes':'Find the notes';$('anaCancel').textContent=on?'Stop and save':'Cancel';
+ $('goAnalyze').textContent=on?'▶ Start reading notes, then press play on YouTube':'Find the notes';$('goAnalyze').style.cssText=on?'width:100%;font-size:18px;min-height:56px':'';$('anaCancel').textContent=on?'Stop and save':'Cancel';
  $('ana').querySelector('h1').textContent=on?'Reading the keys live…':'Reading the keys…';
  $('ana').querySelector('p').textContent=on?'Press play on YouTube and let it run to the end, then come back and tap Stop and save. Ads are skipped and cut out.':'Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.';
  clearInterval(livePrev);if(on)livePrev=setInterval(()=>drawCal(),300)}
@@ -281,7 +282,7 @@ $('goAnalyze').onclick=async()=>{
  const ox=oc.getContext('2d',{willReadFrequently:true}),list=G.list,st={},notes=[];let skipped=0,seen=0;list.forEach(m=>st[m]={on:false,s:0,h:[]});
  const push=(m,S,t)=>{if(t-S.s<.07)return;const L=S.last;if(L&&S.s-L.e<.05){L.e=t;return}const n={p:m,s:S.s,e:t,hue:circMean(S.h)};notes.push(n);S.last=n};
  const B2=base.map(p=>p.map(c=>c.slice()));let lastPx=null,lastValid=true,lastDraw=0;
- $('anaBar').classList.toggle('indet',live);$('anaPct').textContent=live?'0:00':'0%';
+ $('anaBar').classList.toggle('indet',live);$('anaOct').style.display=live&&partialOct?'':'none';$('anaOct').textContent='This video shows only part of the keyboard, so the octave is a guess ('+nn(+$('lowK').value)+'–'+nn(+$('highK').value)+'). If the note names here don\'t match the video, fix it afterwards with Octave − / + on the practice screen.';$('anaPct').textContent=live?'0:00':'0%';
  const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
   const px=cur.map((c,i)=>{const J=judge(c,B2[i]);if(J.ok)ok++;return J});
   lastPx=px;lastValid=ok>=list.length*.6;if(!lastValid){skipped++;return}
