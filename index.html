@@ -212,7 +212,7 @@ if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!isIOS)$('liv
 function setLive(on){live=on;$('liveName').style.display=on?'':'none';if(on)$('liveName').value='';['calSeek','recSp','aSpeed'].forEach(id=>$(id).style.display=on?'none':'');
  $('goAnalyze').textContent=on?'▶ Start reading notes, then press play on YouTube':'Find the notes';$('goAnalyze').style.cssText=on?'width:100%;font-size:18px;min-height:56px':'';$('anaCancel').textContent=on?'Stop and save':'Cancel';
  $('ana').querySelector('h1').textContent=on?'Reading the keys live…':'Reading the keys…';
- $('ana').querySelector('p').textContent=on?'Press play on YouTube and let it run to the end, then come back and tap Stop and save. Ads are skipped and cut out.':'Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.';
+ $('ana').querySelector('p').textContent=on?'Press play on YouTube. When the video ends, Finger Roll finishes on its own, releases the tab and opens the song. Ads are skipped and cut out. You can also tap Stop and save anytime.':'Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.';
  clearInterval(livePrev);if(on)livePrev=setInterval(()=>drawCal(),300)}
 function endLive(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;setLive(false)}
 $('ytOpen').onclick=()=>{const u=$('ytUrl').value.trim();if(!/^https?:\/\//.test(u)){msg('Paste a YouTube link first.');return}msg('');window.open(u,'_blank')};
@@ -283,9 +283,15 @@ $('goAnalyze').onclick=async()=>{
  const push=(m,S,t)=>{if(t-S.s<.07)return;const L=S.last;if(L&&S.s-L.e<.05){L.e=t;return}const n={p:m,s:S.s,e:t,hue:circMean(S.h)};notes.push(n);S.last=n};
  const B2=base.map(p=>p.map(c=>c.slice()));let lastPx=null,lastValid=true,lastDraw=0;
  $('anaBar').classList.toggle('indet',live);$('anaOct').style.display=live&&partialOct?'':'none';$('anaOct').textContent='This video shows only part of the keyboard, so the octave is a guess ('+nn(+$('lowK').value)+'–'+nn(+$('highK').value)+'). If the note names here don\'t match the video, fix it afterwards with Octave − / + on the practice screen.';$('anaPct').textContent=live?'0:00':'0%';
+ let prevCur=null,stillSince=null,awaySince=null,autoEnd='';
+ /* live: finish on our own once the video has stopped (picture frozen 8s) or left the keyboard for good (60s) */
+ const watchEnd=(cur,valid,r)=>{if(!live||!notes.length)return;
+  if(!valid){awaySince=awaySince??r;stillSince=null;if(r-awaySince>60){autoEnd='The video left the keyboard for a minute, so Finger Roll finished.';stopAna=true}return}awaySince=null;
+  const moved=!prevCur||cur.some((c,i)=>diff(c[0],prevCur[i][0])>.02||diff(c[1],prevCur[i][1])>.02)||list.some(m=>st[m].on);prevCur=cur;
+  if(moved)stillSince=null;else{stillSince=stillSince??r;if(r-stillSince>8){autoEnd='The video stopped, so Finger Roll finished and released the tab.';stopAna=true}}};
  const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
   const px=cur.map((c,i)=>{const J=judge(c,B2[i]);if(J.ok)ok++;return J});
-  lastPx=px;lastValid=ok>=list.length*.6;if(!lastValid){skipped++;return}
+  lastPx=px;lastValid=ok>=list.length*.6;watchEnd(cur,lastValid,performance.now()/1000);if(!lastValid){skipped++;return}
   list.forEach((m,i)=>{const q=px[i],S=st[m];
    if(q.quiet)for(let j=0;j<2;j++)for(let ch=0;ch<3;ch++)B2[i][j][ch]=B2[i][j][ch]*.97+cur[i][j][ch]*.03;
    if(q.lit&&S.on&&t-S.s>8){B2[i]=cur[i].map(a=>a.slice());S.on=false;return}
@@ -293,9 +299,11 @@ $('goAnalyze').onclick=async()=>{
    else if(S.on){S.on=false;push(m,S,t)}})};
  let t0=performance.now()/1000,lastR=0,skipT=0,tLast=0;
  if(!live){await seekTo(0);vid.playbackRate=+$('aSpeed').value;vid.muted=true}
- await new Promise(res=>{const rv='requestVideoFrameCallback' in vid;let done=false;const fin=()=>{if(!done){done=true;res()}};vid.onended=fin;
+ await new Promise(res=>{const rv='requestVideoFrameCallback' in vid;let done=false,lastStep=performance.now(),iv=0;const fin=()=>{if(!done){done=true;clearInterval(iv);res()}};vid.onended=fin;
+  /* a shared tab sends no new frames while its picture is frozen, so also watch the clock */
+  if(live)iv=setInterval(()=>{if(stopAna)return fin();if(notes.length&&performance.now()-lastStep>8000){autoEnd='The video stopped, so Finger Roll finished and released the tab.';stopAna=true;fin()}},1000);
   const next=()=>rv?vid.requestVideoFrameCallback(step):requestAnimationFrame(()=>step());
-  function step(now,meta){if(done)return;if(stopAna){if(!live)vid.pause();return fin()}let t;
+  function step(now,meta){if(done)return;lastStep=performance.now();if(stopAna){if(!live)vid.pause();return fin()}let t;
    if(live){const r=performance.now()/1000-t0,dt=r-lastR;lastR=r;const sk=skipped;t=r-skipT;sample(t);if(skipped>sk)skipT+=dt;tLast=t;$('prog').style.width='100%'}
    else{t=meta?meta.mediaTime:vid.currentTime;sample(t);$('prog').style.width=(100*t/vid.duration)+'%'}
    const pn=performance.now();if(pn-lastDraw>90&&lastPx){lastDraw=pn;drawAna(G,ox,lastPx,lastValid,notes,st,t);
@@ -314,7 +322,7 @@ $('goAnalyze').onclick=async()=>{
    'Found only '+notes.length+' notes. Scrub to a pressed key: if it gets no big dot, move the box so it sits on the keys, not the area above them.';
   if(!notes.length){if(wasLive){show('home');msg($('calMsg').textContent+' Share the tab again to retry.')}else{show('cal');drawCal()}return}}
  const rs=wasLive?1:+$('recSp').value;if(rs!==1)notes.forEach(n=>{n.s*=rs;n.e*=rs});
- handsByHue(notes);const fin2=wasLive?Math.max(...notes.map(n=>n.e))+1:vid.duration*rs;finish((wasLive?$('liveName').value:$('songName').value)||$('songName').value||'Untitled',notes,fin2,wasLive||rs!==1?null:vidURL)};
+ handsByHue(notes);if(autoEnd)setTimeout(()=>msg(autoEnd,true),0);const fin2=wasLive?Math.max(...notes.map(n=>n.e))+1:vid.duration*rs;finish((wasLive?$('liveName').value:$('songName').value)||$('songName').value||'Untitled',notes,fin2,wasLive||rs!==1?null:vidURL)};
 function handsByHue(ns){const split=()=>ns.forEach(n=>n.hand=n.p<60?'L':'R');if(ns.length<2)return split();
  const lo=ns.reduce((a,b)=>a.p<b.p?a:b),hi=ns.reduce((a,b)=>a.p>b.p?a:b);let c=[lo.hue,hi.hue];
  const lab=()=>ns.map(n=>hd(n.hue,c[0])<=hd(n.hue,c[1])?0:1);

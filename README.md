@@ -23,7 +23,7 @@ The claude.ai version of this tool needs iPadOS 26.2+, so on older iPads use the
 In Chrome or Edge:
 1. Paste the YouTube link and click **1. Open video**. Leave the video **paused at the very start**.
 2. Click **2. Share the tab** and pick the YouTube tab. Finger Roll finds the keyboard and **starts reading on its own**, no extra button. (Only if it can't find the keyboard does it ask you to line it up and tap **▶ Start reading notes**.)
-3. Press play on YouTube. Come back at the end and tap **Stop and save**. Ads are cut out automatically.
+3. Press play on YouTube. When the video ends, Finger Roll **finishes on its own**, stops sharing the tab and opens the song. Ads are cut out automatically. (You can also tap **Stop and save** anytime.)
 
 **Best view:** theater mode or full screen, with the mouse moved off the video so YouTube's controls hide. Any view works, but a bigger keyboard reads more accurately. Videos with real hands over the keys work too.
 
