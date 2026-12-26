@@ -54,7 +54,9 @@ label.file input{display:none}
 <p id="calStat" style="font-weight:600;margin:8px 0 0"></p><p id="calMsg" style="color:#ff8a8a;margin:4px 0 0"></p>
 <div class="row" style="margin-top:10px">
 <select id="preset" aria-label="Keyboard size"><option value="21,108">88 keys (A0–C8)</option><option value="28,103">76 keys (E1–G7)</option><option value="36,96">61 keys (C2–C7)</option><option value="36,84">49 keys (C2–C6)</option><option value="custom">Other range</option></select>
-<span class="tag">Lowest</span><select id="lowK"></select><span class="tag">Highest</span><select id="highK"></select></div>
+<span class="tag">Lowest</span><select id="lowK"></select><span class="tag">Highest</span><select id="highK"></select>
+<button id="octDn" aria-label="Move labels one octave lower">◀ Octave</button><button id="octUp" aria-label="Move labels one octave higher">Octave ▶</button></div>
+<p id="octTip" class="tag" style="display:none;margin:6px 0 0">This video shows only part of the keyboard, so the octave is a guess. Use ◀ Octave ▶ until the C labels on the keys match the video.</p>
 <div class="row" style="margin-top:10px">
 <input id="songName" class="txt" placeholder="Song name" aria-label="Song name">
 <select id="recSp" aria-label="Recorded at speed"><option value="1">Recorded at 1×</option><option value="1.5">Recorded at 1.5×</option><option value="2">Recorded at 2×</option></select>
@@ -88,7 +90,7 @@ label.file input{display:none}
 <div class="seg" id="hands"><button data-h="L">Left</button><button data-h="B" class="on">Both</button><button data-h="R">Right</button></div>
 <select id="speed" aria-label="Speed"><option value=".25">25%</option><option value=".4">40%</option><option value=".5">50%</option><option value=".6">60%</option><option value=".75">75%</option><option value=".9">90%</option><option value="1" selected>100%</option></select>
 <button id="loopA">Set A</button><button id="loopB">Set B</button><button id="loopT">Loop off</button>
-<button id="zoomT">Zoom in</button><button id="swap">Swap hands</button><button id="synthT">Tones</button><button id="muteV">Video sound</button><button id="vidT">Show video</button>
+<button id="octP">Octave −</button><button id="octPu">Octave +</button><button id="zoomT">Zoom in</button><button id="swap">Swap hands</button><button id="synthT">Tones</button><button id="muteV">Video sound</button><button id="vidT">Show video</button>
 <label class="file alt" id="addVid">Add video<input type="file" id="addVidIn" accept="video/*"></label>
 </div>
 <div class="top" id="bmBar"><button id="bmAdd">★ Bookmark</button><div id="bmList" class="row" style="flex:1"></div><button id="bmEdit">Edit</button></div>
@@ -179,20 +181,23 @@ function autoDetect(){const res=frames.map(detectKB).filter(Boolean);if(res.leng
  const dfs=[];res.forEach(r=>{const d=r.c.slice(1).map((v,i)=>v-r.c[i]);if(d.length<4)return;const md=d.slice().sort((a,b)=>a-b)[d.length>>1],k=d.filter(x=>x<md*2.2);dfs.push(k.reduce((a,b)=>a+b,0)/k.length/1.4)});dfs.sort((a,b)=>a-b);
  const nw0=Math.round((cal.R-cal.L)/(dfs[dfs.length>>1]||1)),wh=[];for(let m=21;m<=108;m++)if(!isBlack(m))wh.push(m);let P=[9,'21,108'];
  for(let n=Math.max(7,nw0-2);n<=Math.min(52,nw0+2);n++)for(let i=0;i+n<=52;i++){const p=wh[i]+','+wh[i+n-1],f=fit(p)+Math.abs((wh[i]+wh[i+n-1])/2-60)*.001;if(f<P[0])P=[f,p]}
- $('preset').value=[...$('preset').options].some(o=>o.value===P[1])?P[1]:'custom';const[a,b]=P[1].split(',');$('lowK').value=a;$('highK').value=b;return P[0]<.3}
+ $('preset').value=[...$('preset').options].some(o=>o.value===P[1])?P[1]:'custom';const[a,b]=P[1].split(',');$('lowK').value=a;$('highK').value=b;$('octTip').style.display=P[1]==='21,108'?'none':'';return P[0]<.3}
 /* calibration */
 const vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.preload='auto';
 const park=()=>{vid.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(vid)};park();
 let vidURL=null;const cal={L:0,R:0,T:0,B:0};const cc=$('calCanvas'),cx=cc.getContext('2d');
 for(const id of['lowK','highK']){const s=$(id);for(let m=21;m<=108;m++)if(!isBlack(m))s.add(new Option(nn(m),m))}
 $('lowK').value=21;$('highK').value=108;
+function shiftOct(d){const lo=+$('lowK').value+d,hi=+$('highK').value+d;if(lo<21||hi>108)return;$('lowK').value=lo;$('highK').value=hi;
+ $('preset').value=[...$('preset').options].some(o=>o.value===lo+','+hi)?lo+','+hi:'custom';baseC=null;baseKey='';drawCal()}
+$('octDn').onclick=()=>shiftOct(-12);$('octUp').onclick=()=>shiftOct(12);
 $('preset').onchange=e=>{if(e.target.value==='custom')return;const[a,b]=e.target.value.split(',');$('lowK').value=a;$('highK').value=b;drawCal()};
 $('lowK').onchange=$('highK').onchange=()=>drawCal();
 $('calSeek').oninput=e=>{vid.currentTime=+e.target.value};
 vid.addEventListener('seeked',()=>drawCal());vid.addEventListener('loadeddata',()=>drawCal());
 $('calBack').onclick=()=>{if(live)endLive();show('home')};
-function afterGrab(){const ok=autoDetect();if(live&&ok)return true;$('calMsg').style.color=ok?'#7ee2b8':'';
- $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. Scrub to a pressed key to double-check, then tap Find the notes.':'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size'+(live?', then tap Start reading notes and press play on YouTube.':'.');return false}
+function afterGrab(){const ok=autoDetect();if(live&&ok&&$('preset').value!=='custom')return true;$('calMsg').style.color=ok?'#7ee2b8':'';
+ $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. '+(live?'Check the C labels match the video, then tap Start reading notes and press play on YouTube.':'Scrub to a pressed key to double-check, then tap Find the notes.'):'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size'+(live?', then tap Start reading notes and press play on YouTube.':'.');return false}
 /* live capture (computers only: iPad Safari can't share the screen) */
 let live=false,stream=null,livePrev=0;
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
@@ -230,6 +235,9 @@ function drawCal(){if(!vid.videoWidth||!$('cal').classList.contains('active'))re
  const yB=cal.T+.25*(cal.B-cal.T),yW=cal.T+.85*(cal.B-cal.T);let lit=0,match=0;
  G.list.forEach((m,i)=>{const k=keys[m],y=k.black?yB:yW,J=now?judge(now[i],base[i]):null,on=!!(J&&J.lit);if(on)lit++;if(!J||J.ok)match++;
   cx.beginPath();cx.arc(k.x,y,(on?Math.min(ww*.45,14*vid.videoWidth/cc.clientWidth):3/s),0,7);cx.fillStyle=on?'#ff3b6b':'#00e0a0';cx.fill();if(on){cx.lineWidth=2/s;cx.strokeStyle='#fff';cx.stroke()}});
+ const fs=Math.max(10,Math.min(ww*.9,22))*(vid.videoWidth/cc.clientWidth);cx.font='700 '+fs+'px system-ui';cx.textAlign='center';cx.textBaseline='bottom';
+ for(let m=lo;m<=hi;m++)if(m%12===0&&!keys[m].black){const t=m===60?'C4 middle':nn(m),w=cx.measureText(t).width+fs*.5,x=keys[m].x,y=cal.B-fs*.2;
+  cx.fillStyle=m===60?'#7c5cff':'rgba(0,0,0,.75)';cx.fillRect(x-w/2,y-fs*1.15,w,fs*1.2);cx.fillStyle='#fff';cx.fillText(t,x,y)}
  if(!base)return;const pct=Math.round(100*match/G.list.length);
  $('calStat').textContent='Keyboard match '+pct+'% · '+lit+' key'+(lit===1?'':'s')+' pressed in this frame';
  $('calStat').style.color=pct<60?'#ff8a8a':'#7ee2b8';
@@ -361,6 +369,8 @@ $('hands').onclick=e=>{const h=e.target.dataset.h;if(!h)return;handSel=h;upd()};
 $('loopA').onclick=()=>{loop.a=now();upd()};
 $('loopB').onclick=()=>{loop.b=now();upd()};
 $('loopT').onclick=()=>{if(loop.a==null||loop.b==null||loop.b<=loop.a){$('loopT').textContent='Set A then B';return}loop.on=!loop.on;if(loop.on)seek(loop.a);upd()};
+const octMove=d=>{if(N.some(n=>n.p+d<21||n.p+d>108))return;N.forEach(n=>n.p+=d);songRange=songRange.map(v=>Math.max(21,Math.min(108,v+d)));while(isBlack(songRange[0]))songRange[0]--;while(isBlack(songRange[1]))songRange[1]++;if(zoom)range=songRange;persist()};
+$('octP').onclick=()=>octMove(-12);$('octPu').onclick=()=>octMove(12);
 $('zoomT').onclick=()=>{zoom=!zoom;range=zoom?songRange:[21,108];$('zoomT').textContent=zoom?'All 88 keys':'Zoom in'};
 $('swap').onclick=()=>{N.forEach(n=>n.hand=n.hand==='L'?'R':'L');finger(N,'L');finger(N,'R');persist()};
 $('synthT').onclick=()=>{synthOn=!synthOn;ensureAudio();upd()};
@@ -405,7 +415,8 @@ function draw(t){const W=rc.width/dpr,H=rc.height/dpr;rx.setTransform(dpr,0,0,dp
   rx.fillStyle=lit?COL[an.hand]:blk?'#111':'#f4f4f4';rx.fillRect(x+(blk?0:.5),hy,bw-(blk?0:1),h);
   if(lit&&an.f){const fs=Math.min(bw*.85,24)|0;rx.fillStyle=blk?'#fff':'#111';rx.font='700 '+fs+'px system-ui';rx.fillText(an.f,k.x,hy+h-fs)}}
  rx.fillStyle='#7c5cff';rx.fillRect(0,hy-2,W,3);
- rx.fillStyle='#777';rx.font='11px system-ui';rx.textBaseline='alphabetic';for(let m=range[0];m<=range[1];m++)if(m%12===0)rx.fillText(nn(m),keys[m].x,H-5)}
+ rx.textBaseline='alphabetic';const lf=Math.max(10,Math.min(ww*.55,14));rx.font='700 '+lf+'px system-ui';
+ for(let m=range[0];m<=range[1];m++)if(m%12===0){const x=keys[m].x;if(m===60){rx.fillStyle='#7c5cff';rx.fillRect(x-ww/2+1,H-lf-8,ww-2,lf+6);rx.fillStyle='#fff'}else rx.fillStyle='#555';rx.fillText(nn(m),x,H-6)}}
 function frame(){if(song&&$('practice').classList.contains('active')){let t=now();
   if(playing){if(loop.on&&loop.b>loop.a&&t>=loop.b){seek(loop.a);t=loop.a}
    else if(t>=song.duration)pause();
