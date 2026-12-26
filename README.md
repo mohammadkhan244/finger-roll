@@ -1,11 +1,19 @@
 # Finger Roll
 
-**See which finger plays each note** in a Synthesia-style piano video. No sheet music needed. It runs in Safari on iPad (iPadOS 17+) and in any modern browser.
+**See which finger plays each note** in a Synthesia-style piano video. No sheet music needed. No install and no account.
 
 **Open it:** https://mohammadkhan244.github.io/finger-roll/
 Or download [`index.html`](index.html) and open it in a browser.
 
 ![Practice screen](screenshots/4-practice.png)
+
+## Works on
+| Device | Needs |
+|---|---|
+| iPad / iPhone | Safari on iPadOS / iOS **15 or later** (tested on iPadOS 17.7) |
+| Computer | Current Chrome, Edge, Firefox or Safari |
+
+The claude.ai version of this tool needs iPadOS 26.2+, so on older iPads use the GitHub link above.
 
 ---
 
