@@ -20,7 +20,12 @@ The claude.ai version of this tool needs iPadOS 26.2+, so on older iPads use the
 ## How to use it (about 5 minutes)
 
 ### 1a. On a computer: capture live (no recording)
-In Chrome or Edge: paste the YouTube link, click **1. Open video**, then **2. Share the tab** and pick the YouTube tab. Play the video so Finger Roll can find the keyboard, restart it from the beginning, tap **Start reading notes**, and tap **Stop and save** at the end. Ads are cut out automatically.
+In Chrome or Edge:
+1. Paste the YouTube link and click **1. Open video**. Leave the video **paused at the very start**.
+2. Click **2. Share the tab** and pick the YouTube tab. Finger Roll finds the keyboard and starts reading on its own.
+3. Press play on YouTube. Come back at the end and tap **Stop and save**. Ads are cut out automatically.
+
+**Best view:** theater mode or full screen, with the mouse moved off the video so YouTube's controls hide. Any view works, but a bigger keyboard reads more accurately. Videos with real hands over the keys work too.
 
 Then tap **Share** next to the song to save it as a file, and open that file on your iPad with **Import song file**. You can send song files to friends too, so they don't have to scan anything.
 
@@ -62,6 +67,17 @@ Keep the tab open and the screen on. A 5-minute song takes about 2½ minutes on 
 **Finger numbers:** 1 = thumb, 2 = index, 3 = middle, 4 = ring, 5 = pinky. Blue = left hand, orange = right hand.
 
 ---
+
+## How to practice with it
+Finger Roll is built around the slow-to-fast repetition method that many piano teachers use: you get better at whatever you repeat, so only repeat it correctly.
+
+1. **Pick one short section.** Bookmark where it starts, then **Set A**, **Set B**, **Loop on**.
+2. **Start slow** (25–40%), one hand at a time, until you can play it right **10 times in a row**. A mistake restarts the count.
+3. **Speed up 5–10%** and repeat until you reach 100%. Each song remembers its speed, so you pick up where you left off.
+4. **Join sections**, then both hands, then the whole piece, again from slow to full speed.
+5. **Listen to the piece** away from the piano too, and pick pieces slightly above your level to learn from.
+
+Method based on [How To Learn Piano So Fast People Assume You're Naturally Gifted](https://www.youtube.com/watch?v=x0J9k9ZgiiE) (Evermont). It comes from a concert pianist's teaching experience, not from formal studies.
 
 ## Good to know
 - Finger numbers are suggestions from a hand-span model, not a teacher's markings. Change any you disagree with.

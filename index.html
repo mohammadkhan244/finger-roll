@@ -32,9 +32,16 @@ label.file input{display:none}
 <label class="file">Choose video<input type="file" id="vidIn" accept="video/*"></label>
 <label class="file alt">Choose MIDI file<input type="file" id="midIn" accept=".mid,.midi,audio/midi,audio/x-midi"></label></div>
 <p id="msg"></p></div>
-<div class="card" id="liveCard" style="display:none"><b>On a computer? Skip the recording.</b> Paste the YouTube link and open it, then share that tab. Finger Roll reads the notes while the video plays.
+<div class="card" id="liveCard" style="display:none"><b>On a computer? Skip the recording.</b> Open the video and leave it paused at the very start (theater mode or full screen works best, mouse off the video). Then share that tab: Finger Roll finds the keyboard and starts reading as soon as you press play.
 <div class="row" style="margin-top:12px"><input id="ytUrl" class="txt" placeholder="Paste a YouTube link" aria-label="YouTube link"><button id="ytOpen">1. Open video</button><button class="primary" id="liveGo">2. Share the tab</button></div></div>
 <div class="row" style="justify-content:space-between;margin-top:24px"><h2 style="margin:0">Saved songs</h2><label class="file alt">Import song file<input type="file" id="impIn" accept=".json,application/json"></label></div><div class="card" id="songs"></div>
+<div class="card"><b>How to practice with it</b>
+<ol style="margin:8px 0 0;padding-left:20px">
+<li>Pick one short section: bookmark its start, Set A and Set B, Loop on.</li>
+<li>Start slow (25–40%), one hand at a time, until you can play it right 10 times in a row. A mistake restarts the count.</li>
+<li>Go up 5–10% and repeat until you reach 100%. Finger Roll remembers each song's speed for next time.</li>
+<li>Join sections together, then both hands, then the whole piece, again from slow to full speed.</li></ol>
+<p class="tag" style="margin:8px 0 0">This is the slow-to-fast repetition method many piano teachers use: you get better at whatever you repeat, so only repeat it correctly. Based on <a href="https://www.youtube.com/watch?v=x0J9k9ZgiiE" style="color:inherit">this concert pianist's practice method</a>.</p></div>
 <p class="tag">Works in Safari on iPad and iPhone (iPadOS / iOS 15 or later, tested on iPadOS 17.7), and in current Chrome, Edge, Firefox and Safari on a computer. Songs are saved in this browser only.</p>
 </div></section>
 
@@ -46,7 +53,7 @@ label.file input{display:none}
 <canvas id="calCanvas"></canvas>
 <p id="calStat" style="font-weight:600;margin:8px 0 0"></p><p id="calMsg" style="color:#ff8a8a;margin:4px 0 0"></p>
 <div class="row" style="margin-top:10px">
-<select id="preset" aria-label="Keyboard size"><option value="21,108">88 keys (A0–C8)</option><option value="28,103">76 keys (E1–G7)</option><option value="36,96">61 keys (C2–C7)</option><option value="36,84">49 keys (C2–C6)</option></select>
+<select id="preset" aria-label="Keyboard size"><option value="21,108">88 keys (A0–C8)</option><option value="28,103">76 keys (E1–G7)</option><option value="36,96">61 keys (C2–C7)</option><option value="36,84">49 keys (C2–C6)</option><option value="custom">Other range</option></select>
 <span class="tag">Lowest</span><select id="lowK"></select><span class="tag">Highest</span><select id="highK"></select></div>
 <div class="row" style="margin-top:10px">
 <input id="songName" class="txt" placeholder="Song name" aria-label="Song name">
@@ -59,6 +66,7 @@ label.file input{display:none}
 <section id="ana" class="screen"><div class="wrap">
 <style>.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0}.bar>div{height:100%;background:var(--acc);width:0}#anaBox video{width:100%;border-radius:10px}</style>
 <h1>Reading the keys…</h1><p class="muted">Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.</p>
+<input id="liveName" class="txt" placeholder="Song name (optional)" aria-label="Song name" style="display:none;width:100%;margin:8px 0">
 <div class="bar"><div id="prog"></div></div><p id="anaInfo" class="tag"></p>
 <div id="anaBox"></div>
 <button id="anaCancel">Cancel</button>
@@ -130,27 +138,35 @@ const hueOf=([r,g,b])=>{const mx=Math.max(r,g,b),c=mx-Math.min(r,g,b);if(!c)retu
 const diff=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[2]-b[2]));
 const LIT=.15;
 function keyGeom(){const lo=+$('lowK').value,hi=+$('highK').value;const g=geom(lo,hi,cal.L,cal.R);g.list=Object.keys(g.keys).map(Number);return g}
-function readKeys(c2,s,G){const kh=cal.B-cal.T,bands=[[.1,.4],[.7,.97]].map(([a,b])=>({y:Math.max(0,Math.round((cal.T+a*kh)*s)),n:Math.max(1,Math.round((b-a)*kh*s))}));
+function readKeys(c2,s,G){const kh=cal.B-cal.T,band=(a,b)=>{const y=Math.max(0,Math.round((cal.T+a*kh)*s));return{y,n:Math.max(1,Math.round((cal.T+b*kh)*s)-y)}},
+ bands=[band(.1,.4),band(.7,.97),band(-.12,-.03)];
  const x0=Math.max(0,Math.floor(cal.L*s)),sw=Math.max(1,Math.ceil(cal.R*s)-x0),D=bands.map(b=>c2.getImageData(x0,b.y,sw,b.n).data);
- return G.list.map(m=>{const k=G.keys[m],bi=k.black?0:1,d=D[bi],n=bands[bi].n,xi=Math.round(k.x*s)-x0;let r=0,g=0,b=0,c=0;
-  for(let y=0;y<n;y++)for(let xx=Math.max(0,xi-1);xx<=Math.min(sw-1,xi+1);xx++){const i=(y*sw+xx)*4;r+=d[i];g+=d[i+1];b+=d[i+2];c++}
-  return c?[r/c/255,g/c/255,b/c/255]:[0,0,0]})}
+ const avg=(bi,xi)=>{const d=D[bi],n=bands[bi].n;let r=0,g=0,b=0,c=0;for(let y=0;y<n;y++)for(let xx=Math.max(0,xi-1);xx<=Math.min(sw-1,xi+1);xx++){const i=(y*sw+xx)*4;r+=d[i];g+=d[i+1];b+=d[i+2];c++}return c?[r/c/255,g/c/255,b/c/255]:[0,0,0]};
+ return G.list.map(m=>{const k=G.keys[m],xi=Math.round(k.x*s)-x0;return[avg(k.black?0:1,xi),avg(2,xi)]})}
+/* a key counts as pressed when its strip changes colour (but not to skin or shadow: that's a hand), or a falling note crosses the line just above it */
+const hsv=c=>{const mx=Math.max(...c),k=mx-Math.min(...c);return[hueOf(c),mx?k/mx:0,mx]};
+const handLike=(c,b)=>{const[h,s,v]=hsv(c),bv=hsv(b)[2];return(h>=5&&h<=45&&s>=.12&&s<=.65&&v>.25)||(v<bv-.15&&s<.3)};
+function judge(c,b){const kd=diff(c[0],b[0]),ad=diff(c[1],b[1]),hand=kd>LIT&&handLike(c[0],b[0]),keyLit=kd>LIT&&!hand,barLit=ad>.2&&hsv(c[1])[2]>hsv(b[1])[2]+.1;
+ return{lit:keyLit||barLit,ok:kd<=LIT||hand,h:hueOf(barLit&&!keyLit?c[1]:c[0]),quiet:kd<LIT/2&&ad<.1}}
 function getBase(G){const k=JSON.stringify([cal,G.list[0],G.list[G.list.length-1]]);if(k===baseKey&&baseC)return baseC;if(!frames.length)return null;
- const all=frames.map(f=>readKeys(f.x,f.s,G));baseC=G.list.map((m,i)=>[0,1,2].map(ch=>{const v=all.map(a=>a[i][ch]).sort((a,b)=>a-b);return v[v.length>>1]}));baseKey=k;return baseC}
-async function grabFrames(){frames=[];baseC=null;baseKey='';const W=vid.videoWidth,s=Math.min(1,960/W),n=15;$('calSeek').disabled=true;
- for(let i=0;i<n;i++){$('calStat').textContent='Learning what this keyboard looks like… '+Math.round(100*i/n)+'%';if(live)await new Promise(r=>setTimeout(r,350));else await seekTo(vid.duration*(.04+.92*i/(n-1)));
+ const all=frames.map(f=>readKeys(f.x,f.s,G));const med=v=>[0,1,2].map(ch=>{const x=v.map(c=>c[ch]).sort((a,b)=>a-b);return x[x.length>>1]});
+ /* key strip: hands often cover keys, so use the frames where each key looks most like a bare key (brightest neutral white, darkest black) */
+ baseC=G.list.map((m,i)=>{const bl=G.keys[m].black,sc=c=>{const[,s_,v]=hsv(c);return bl?-v:v-2*s_};
+  const ks=all.map(a=>a[i][0]).sort((a,b)=>sc(b)-sc(a));return[med(ks.slice(0,Math.max(1,Math.ceil(ks.length*.3)))),med(all.map(a=>a[i][1]))]});baseKey=k;return baseC}
+async function grabFrames(){frames=[];baseC=null;baseKey='';const W=vid.videoWidth,s=Math.min(1,960/W),n=live?8:15;$('calSeek').disabled=true;
+ for(let i=0;i<n;i++){$('calStat').textContent='Learning what this keyboard looks like… '+Math.round(100*i/n)+'%';if(live)await new Promise(r=>setTimeout(r,150));else await seekTo(vid.duration*(.04+.92*i/(n-1)));
   const c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(vid.videoHeight*s);const x=c.getContext('2d',{willReadFrequently:true});
   try{x.drawImage(vid,0,0,c.width,c.height)}catch(e){}frames.push({x,s})}
  $('calSeek').disabled=false}
 /* auto-find the keyboard: rows where dark (black keys) and light (white keys) alternate, then light rows below */
 function detectKB(f){const x=f.x,w=x.canvas.width,h=x.canvas.height,d=x.getImageData(0,0,w,h).data;
- const cls=i=>{const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>150&&mx-mn<.35*mx?1:mx<80?2:0};
+ const cls=i=>{const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>110&&mx-mn<.35*mx?1:mx<70?2:0};
  const runsOf=y=>{const R=[];let cur=-1,st=0,gap=0;for(let i=0;i<=w;i++){let k=i<w?cls((y*w+i)*4):-2;
    if(k===0){gap++;if(gap>4&&cur!==0){if(cur>=0)R.push([cur,st,i-gap+1]);cur=0;st=i-gap+1}continue}
    if(k!==cur){if(cur>=0)R.push([cur,st,cur===0?i:i-gap]);cur=k;st=i-(cur===0?0:0)}gap=0}return R};
  const alt=R=>{let n=0,a=-1,b=-1,c=[];for(let i=1;i<R.length-1;i++)if(R[i][0]===2&&R[i-1][0]===1&&R[i+1][0]===1&&R[i][2]-R[i][1]>=3){n++;c.push((R[i][1]+R[i][2])/2);if(a<0)a=R[i-1][1];b=R[i+1][2]}return{n,a,b,c}};
  const rows=[];for(let y=0;y<h;y++)rows.push(alt(runsOf(y)));
- let best=null,s0=-1;for(let y=0;y<=h;y++){const ok=y<h&&rows[y].n>=15;if(ok&&s0<0)s0=y;if(!ok&&s0>=0){if(!best||y-s0>best[1]-best[0])best=[s0,y];s0=-1}}
+ let best=null,s0=-1;for(let y=0;y<=h;y++){const ok=y<h&&rows[y].n>=10;if(ok&&s0<0)s0=y;if(!ok&&s0>=0){if(!best||y-s0>best[1]-best[0])best=[s0,y];s0=-1}}
  if(!best||best[1]-best[0]<3)return null;const mid=rows[best[0]+Math.floor((best[1]-best[0])*.3)];let L=mid.a,R=mid.b;if(R-L<w*.2)return null;
  let B=best[1];for(let y=best[1];y<h;y++){let br=0;for(const r of runsOf(y))if(r[0]===1)br+=Math.max(0,Math.min(r[2],R)-Math.max(r[1],L));if(br<.6*(R-L))break;B=y+1}
  if(B-best[0]<1.25*(best[1]-best[0]))return null;
@@ -160,29 +176,31 @@ function autoDetect(){const res=frames.map(detectKB).filter(Boolean);if(res.leng
  const med=k=>{const v=res.map(r=>r[k]).sort((a,b)=>a-b);return Math.round(v[v.length>>1])};
  Object.assign(cal,{L:med('L'),R:med('R'),T:med('T'),B:med('B')});const fit=p=>{const[lo,hi]=p.split(',').map(Number),{keys,ww}=geom(lo,hi,cal.L,cal.R),bc=Object.values(keys).filter(k=>k.black).map(k=>k.x);let e=0,n=0;
   res.forEach(r=>r.c.forEach(x=>{let m=1e9;for(const y of bc)m=Math.min(m,Math.abs(x-y));e+=Math.min(m/ww,1);n++}));return n?e/n:1};
- const P=['21,108','28,103','36,96','36,84'].map(p=>[fit(p),p]).sort((a,b)=>a[0]-b[0])[0];
- $('preset').value=P[1];const[a,b]=P[1].split(',');$('lowK').value=a;$('highK').value=b;return P[0]<.2}
+ const dfs=[];res.forEach(r=>{const d=r.c.slice(1).map((v,i)=>v-r.c[i]);if(d.length<4)return;const md=d.slice().sort((a,b)=>a-b)[d.length>>1],k=d.filter(x=>x<md*2.2);dfs.push(k.reduce((a,b)=>a+b,0)/k.length/1.4)});dfs.sort((a,b)=>a-b);
+ const nw0=Math.round((cal.R-cal.L)/(dfs[dfs.length>>1]||1)),wh=[];for(let m=21;m<=108;m++)if(!isBlack(m))wh.push(m);let P=[9,'21,108'];
+ for(let n=Math.max(7,nw0-2);n<=Math.min(52,nw0+2);n++)for(let i=0;i+n<=52;i++){const p=wh[i]+','+wh[i+n-1],f=fit(p)+Math.abs((wh[i]+wh[i+n-1])/2-60)*.001;if(f<P[0])P=[f,p]}
+ $('preset').value=[...$('preset').options].some(o=>o.value===P[1])?P[1]:'custom';const[a,b]=P[1].split(',');$('lowK').value=a;$('highK').value=b;return P[0]<.3}
 /* calibration */
 const vid=document.createElement('video');vid.playsInline=true;vid.muted=true;vid.preload='auto';
 const park=()=>{vid.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(vid)};park();
 let vidURL=null;const cal={L:0,R:0,T:0,B:0};const cc=$('calCanvas'),cx=cc.getContext('2d');
 for(const id of['lowK','highK']){const s=$(id);for(let m=21;m<=108;m++)if(!isBlack(m))s.add(new Option(nn(m),m))}
 $('lowK').value=21;$('highK').value=108;
-$('preset').onchange=e=>{const[a,b]=e.target.value.split(',');$('lowK').value=a;$('highK').value=b;drawCal()};
+$('preset').onchange=e=>{if(e.target.value==='custom')return;const[a,b]=e.target.value.split(',');$('lowK').value=a;$('highK').value=b;drawCal()};
 $('lowK').onchange=$('highK').onchange=()=>drawCal();
 $('calSeek').oninput=e=>{vid.currentTime=+e.target.value};
 vid.addEventListener('seeked',()=>drawCal());vid.addEventListener('loadeddata',()=>drawCal());
 $('calBack').onclick=()=>{if(live)endLive();show('home')};
-function afterGrab(){const ok=autoDetect();$('calMsg').style.color=ok?'#7ee2b8':'';
- $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. '+(live?'Check that pressed keys get a big dot, then restart the video from the beginning and tap Start reading notes.':'Scrub to a pressed key to double-check, then tap Find the notes.'):'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size.'}
+function afterGrab(){const ok=autoDetect();if(live&&ok)return true;$('calMsg').style.color=ok?'#7ee2b8':'';
+ $('calMsg').textContent=ok?'Found the keyboard and lined it up for you. Scrub to a pressed key to double-check, then tap Find the notes.':'Couldn\'t find the keyboard on its own. Drag the red box onto the keys, then pick the keyboard size'+(live?', then tap Start reading notes and press play on YouTube.':'.');return false}
 /* live capture (computers only: iPad Safari can't share the screen) */
 let live=false,stream=null,livePrev=0;
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
 if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia&&!isIOS)$('liveCard').style.display='';
-function setLive(on){live=on;['calSeek','recSp','aSpeed'].forEach(id=>$(id).style.display=on?'none':'');
+function setLive(on){live=on;$('liveName').style.display=on?'':'none';if(on)$('liveName').value='';['calSeek','recSp','aSpeed'].forEach(id=>$(id).style.display=on?'none':'');
  $('goAnalyze').textContent=on?'Start reading notes':'Find the notes';$('anaCancel').textContent=on?'Stop and save':'Cancel';
  $('ana').querySelector('h1').textContent=on?'Reading the keys live…':'Reading the keys…';
- $('ana').querySelector('p').textContent=on?'Let the video play to the end, then tap Stop and save. Ads are skipped and cut out.':'Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.';
+ $('ana').querySelector('p').textContent=on?'Press play on YouTube and let it run to the end, then come back and tap Stop and save. Ads are skipped and cut out.':'Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.';
  clearInterval(livePrev);if(on)livePrev=setInterval(()=>drawCal(),300)}
 function endLive(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;setLive(false)}
 $('ytOpen').onclick=()=>{const u=$('ytUrl').value.trim();if(!/^https?:\/\//.test(u)){msg('Paste a YouTube link first.');return}msg('');window.open(u,'_blank')};
@@ -192,8 +210,8 @@ $('liveGo').onclick=async()=>{try{stream=await navigator.mediaDevices.getDisplay
  await new Promise(r=>{if(vid.videoWidth)r();else vid.onloadedmetadata=()=>r()});await vid.play().catch(()=>{});
  stream.getVideoTracks()[0].onended=()=>{if($('ana').classList.contains('active'))stopAna=true;else{endLive();show('home');msg('Tab sharing stopped.')}};
  setLive(true);$('songName').value='';const w=vid.videoWidth,h=vid.videoHeight;Object.assign(cal,{L:0,R:w,T:Math.round(h*.8),B:Math.round(h*.97)});
- show('cal');$('calMsg').style.color='';$('calMsg').textContent='Play the YouTube video now so Finger Roll can see the keyboard…';
- await grabFrames();afterGrab()};
+ show('cal');$('calMsg').style.color='';$('calMsg').textContent='Looking for the keyboard…';
+ await grabFrames();if(afterGrab())$('goAnalyze').click()};
 $('vidIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;msg('Loading video…');vid.srcObject=null;
  if(vidURL)URL.revokeObjectURL(vidURL);vidURL=URL.createObjectURL(f);
  $('songName').value=f.name.replace(/\.[^.]+$/,'');
@@ -210,7 +228,7 @@ function drawCal(){if(!vid.videoWidth||!$('cal').classList.contains('active'))re
  for(let m=lo;m<=hi;m++)if(!keys[m].black){const x=keys[m].x-ww/2;cx.beginPath();cx.moveTo(x,cal.T);cx.lineTo(x,cal.B);cx.stroke()}
  cx.lineWidth=4/s;cx.strokeStyle='#ff3b6b';cx.strokeRect(cal.L,cal.T,cal.R-cal.L,cal.B-cal.T);
  const yB=cal.T+.25*(cal.B-cal.T),yW=cal.T+.85*(cal.B-cal.T);let lit=0,match=0;
- G.list.forEach((m,i)=>{const k=keys[m],y=k.black?yB:yW,dd=now?diff(now[i],base[i]):0,on=dd>LIT;if(on)lit++;else match++;
+ G.list.forEach((m,i)=>{const k=keys[m],y=k.black?yB:yW,J=now?judge(now[i],base[i]):null,on=!!(J&&J.lit);if(on)lit++;if(!J||J.ok)match++;
   cx.beginPath();cx.arc(k.x,y,(on?Math.min(ww*.45,14*vid.videoWidth/cc.clientWidth):3/s),0,7);cx.fillStyle=on?'#ff3b6b':'#00e0a0';cx.fill();if(on){cx.lineWidth=2/s;cx.strokeStyle='#fff';cx.stroke()}});
  if(!base)return;const pct=Math.round(100*match/G.list.length);
  $('calStat').textContent='Keyboard match '+pct+'% · '+lit+' key'+(lit===1?'':'s')+' pressed in this frame';
@@ -236,10 +254,13 @@ $('goAnalyze').onclick=async()=>{
  const W=vid.videoWidth,H=vid.videoHeight,oc=document.createElement('canvas');oc.width=W;oc.height=H;
  const ox=oc.getContext('2d',{willReadFrequently:true}),list=G.list,st={},notes=[];let skipped=0,seen=0;list.forEach(m=>st[m]={on:false,s:0,h:[]});
  const push=(m,S,t)=>{if(t-S.s>=.04)notes.push({p:m,s:S.s,e:t,hue:circMean(S.h)})};
+ const B2=base.map(p=>p.map(c=>c.slice()));
  const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
-  const px=cur.map((c,i)=>{const lit=diff(c,base[i])>LIT;if(!lit)ok++;return{lit,h:hueOf(c)}});
+  const px=cur.map((c,i)=>{const J=judge(c,B2[i]);if(J.ok)ok++;return J});
   if(ok<list.length*.6){skipped++;return}
-  list.forEach((m,i)=>{const q=px[i];if(!q)return;const S=st[m];
+  list.forEach((m,i)=>{const q=px[i],S=st[m];
+   if(q.quiet)for(let j=0;j<2;j++)for(let ch=0;ch<3;ch++)B2[i][j][ch]=B2[i][j][ch]*.97+cur[i][j][ch]*.03;
+   if(q.lit&&S.on&&t-S.s>8){B2[i]=cur[i].map(a=>a.slice());S.on=false;return}
    if(q.lit){if(!S.on){S.on=true;S.s=t;S.h=[]}S.h.push(q.h)}
    else if(S.on){S.on=false;push(m,S,t)}})};
  let t0=performance.now()/1000,lastR=0,skipT=0,tLast=0;
@@ -249,7 +270,7 @@ $('goAnalyze').onclick=async()=>{
   function step(now,meta){if(done)return;if(stopAna){if(!live)vid.pause();return fin()}let t;
    if(live){const r=performance.now()/1000-t0,dt=r-lastR;lastR=r;const sk=skipped;t=r-skipT;sample(t);if(skipped>sk)skipT+=dt;tLast=t;$('prog').style.width='100%'}
    else{t=meta?meta.mediaTime:vid.currentTime;sample(t);$('prog').style.width=(100*t/vid.duration)+'%'}
-   $('anaInfo').textContent=fmt(t)+(live?'':' / '+fmt(vid.duration))+' · '+notes.length+' notes found'+(skipped?' · skipping non-keyboard frames (ads)':'');
+   $('anaInfo').textContent=(live&&!notes.length?'Press play on YouTube now. ':'')+fmt(t)+(live?'':' / '+fmt(vid.duration))+' · '+notes.length+' notes found'+(skipped?' · skipping non-keyboard frames (ads)':'');
    if(vid.ended)return fin();next()}
   if(live)next();else vid.play().then(next).catch(err=>{msg('Could not play the video: '+err.message);stopAna=true;fin()})});
  vid.onended=null;const wasLive=live,dur=live?tLast:vid.duration;if(live)endLive();else vid.pause();park();
@@ -263,7 +284,7 @@ $('goAnalyze').onclick=async()=>{
    'Found only '+notes.length+' notes. Scrub to a pressed key: if it gets no big dot, move the box so it sits on the keys, not the area above them.';
   if(!notes.length){if(wasLive){show('home');msg($('calMsg').textContent+' Share the tab again to retry.')}else{show('cal');drawCal()}return}}
  const rs=wasLive?1:+$('recSp').value;if(rs!==1)notes.forEach(n=>{n.s*=rs;n.e*=rs});
- handsByHue(notes);const fin2=wasLive?Math.max(...notes.map(n=>n.e))+1:vid.duration*rs;finish($('songName').value||'Untitled',notes,fin2,wasLive||rs!==1?null:vidURL)};
+ handsByHue(notes);const fin2=wasLive?Math.max(...notes.map(n=>n.e))+1:vid.duration*rs;finish((wasLive?$('liveName').value:$('songName').value)||$('songName').value||'Untitled',notes,fin2,wasLive||rs!==1?null:vidURL)};
 function handsByHue(ns){const split=()=>ns.forEach(n=>n.hand=n.p<60?'L':'R');if(ns.length<2)return split();
  const lo=ns.reduce((a,b)=>a.p<b.p?a:b),hi=ns.reduce((a,b)=>a.p>b.p?a:b);let c=[lo.hue,hi.hue];
  const lab=()=>ns.map(n=>hd(n.hue,c[0])<=hd(n.hue,c[1])?0:1);
