@@ -50,7 +50,7 @@ Finger Roll **finds the keyboard and its size for you**: a red box around the ke
 Tap **Find the notes**.
 
 ### 3. Wait for the scan
-Keep the tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan. If something goes wrong, the app tells you what happened and how to fix it.
+You'll see the progress and time left, plus a live view of what Finger Roll is reading: every key it sees as pressed gets a dot and its name, and the notes found so far scroll by underneath. If it's marking the wrong keys, cancel and adjust the box. Keep the tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.
 
 ![Scanning](screenshots/3-scanning.png)
 

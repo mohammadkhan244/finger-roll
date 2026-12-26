@@ -66,11 +66,15 @@ label.file input{display:none}
 </div></section>
 
 <section id="ana" class="screen"><div class="wrap">
-<style>.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0}.bar>div{height:100%;background:var(--acc);width:0}#anaBox video{width:100%;border-radius:10px}</style>
+<style>.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0}.bar>div{height:100%;background:var(--acc);width:0}#anaBox video{width:160px;border-radius:8px}.bar.indet>div{width:30%!important;animation:slide 1.6s linear infinite}@keyframes slide{from{margin-left:-30%}to{margin-left:100%}}canvas.av{width:100%;display:block;border-radius:10px;background:#000}</style>
 <h1>Reading the keys…</h1><p class="muted">Keep this tab open and the screen on. A 5-minute song takes about 2½ minutes on fast scan.</p>
 <input id="liveName" class="txt" placeholder="Song name (optional)" aria-label="Song name" style="display:none;width:100%;margin:8px 0">
-<div class="bar"><div id="prog"></div></div><p id="anaInfo" class="tag"></p>
-<div id="anaBox"></div>
+<div class="row" style="justify-content:space-between;align-items:baseline;margin-top:8px"><b id="anaPct" style="font-size:30px"></b><span id="anaInfo" class="tag"></span></div>
+<div class="bar" id="anaBar"><div id="prog"></div></div>
+<canvas id="anaView" class="av"></canvas>
+<p class="tag" style="margin:6px 0">What Finger Roll sees: every key it reads as pressed gets a dot and its name. Below are the notes found in the last few seconds, colored by hand.</p>
+<canvas id="anaRoll" class="av" style="height:140px;background:#181b22"></canvas>
+<div id="anaBox" style="margin:8px 0"></div>
 <button id="anaCancel">Cancel</button>
 </div></section>
 
@@ -148,8 +152,10 @@ function readKeys(c2,s,G){const kh=cal.B-cal.T,band=(a,b)=>{const y=Math.max(0,M
 /* a key counts as pressed when its strip changes colour (but not to skin or shadow: that's a hand), or a falling note crosses the line just above it */
 const hsv=c=>{const mx=Math.max(...c),k=mx-Math.min(...c);return[hueOf(c),mx?k/mx:0,mx]};
 const handLike=(c,b)=>{const[h,s,v]=hsv(c),bv=hsv(b)[2];return(h>=5&&h<=45&&s>=.12&&s<=.65&&v>.25)||(v<bv-.15&&s<.3)};
-function judge(c,b){const kd=diff(c[0],b[0]),ad=diff(c[1],b[1]),hand=kd>LIT&&handLike(c[0],b[0]),keyLit=kd>LIT&&!hand,barLit=ad>.2&&hsv(c[1])[2]>hsv(b[1])[2]+.1;
- return{lit:keyLit||barLit,ok:kd<=LIT||hand,h:hueOf(barLit&&!keyLit?c[1]:c[0]),quiet:kd<LIT/2&&ad<.1}}
+/* the strip above the keys only confirms a weak key change, or stands in for a key a hand is covering: falling notes and sparkles there are wider than one key */
+function judge(c,b){const kd=diff(c[0],b[0]),ad=diff(c[1],b[1]),hand=kd>LIT&&handLike(c[0],b[0]),barLit=ad>.2&&hsv(c[1])[2]>hsv(b[1])[2]+.1,
+  strong=kd>.3||hsv(c[0])[1]>.25,keyLit=kd>LIT&&!hand&&(strong||barLit);
+ return{lit:keyLit||(hand&&barLit),ok:kd<=LIT||hand,h:hueOf(barLit&&!keyLit?c[1]:c[0]),quiet:kd<LIT/2&&ad<.1}}
 function getBase(G){const k=JSON.stringify([cal,G.list[0],G.list[G.list.length-1]]);if(k===baseKey&&baseC)return baseC;if(!frames.length)return null;
  const all=frames.map(f=>readKeys(f.x,f.s,G));const med=v=>[0,1,2].map(ch=>{const x=v.map(c=>c[ch]).sort((a,b)=>a-b);return x[x.length>>1]});
  /* key strip: hands often cover keys, so use the frames where each key looks most like a bare key (brightest neutral white, darkest black) */
@@ -250,6 +256,18 @@ cc.onpointermove=e=>{if(!drag)return;const p=calPt(e);cal[drag]=Math.round(drag=
 cc.onpointerup=cc.onpointercancel=()=>{drag=null};
 addEventListener('resize',()=>drawCal());
 
+/* live view of the scan */
+function drawAna(G,ox,px,valid,notes,st,t){const c=$('anaView'),d=devicePixelRatio||1,cw=c.clientWidth||600,kh=cal.B-cal.T,sx=cal.L,sy=Math.max(0,cal.T-kh*.8),sw=Math.max(1,cal.R-cal.L),sh=cal.B-sy;
+ c.width=cw*d;c.height=Math.round(cw*sh/sw*d);const x=c.getContext('2d'),k=c.width/sw;try{x.drawImage(ox.canvas,sx,sy,sw,sh,0,0,c.width,c.height)}catch(e){}
+ if(!valid){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,c.width,c.height);x.fillStyle='#fff';x.font='600 '+16*d+'px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText('This frame isn\'t the keyboard (an ad?), skipping it',c.width/2,c.height/2);}
+ else{x.textAlign='center';x.textBaseline='middle';const top=(cal.T-sy)*k;
+  G.list.forEach((m,i)=>{if(!px[i].lit)return;const kx=(G.keys[m].x-sx)*k,ky=top+(G.keys[m].black?.25:.8)*kh*k;
+   x.beginPath();x.arc(kx,ky,7*d,0,7);x.fillStyle='hsl('+px[i].h+',90%,60%)';x.fill();x.lineWidth=2*d;x.strokeStyle='#fff';x.stroke();
+   x.font='700 '+12*d+'px system-ui';const lb=nn(m),w=x.measureText(lb).width+8*d;x.fillStyle='rgba(0,0,0,.8)';x.fillRect(kx-w/2,top-24*d,w,18*d);x.fillStyle='#fff';x.fillText(lb,kx,top-15*d)})}
+ const r=$('anaRoll'),rw=(r.clientWidth||600)*d,rh=(r.clientHeight||110)*d;r.width=rw;r.height=rh;const y=r.getContext('2d'),WIN=4,kw=Math.max(6*d,rw/G.list.length*1.4),X=m=>(G.keys[m].x-cal.L)/sw*rw,Y=tt=>rh-(t-tt)/WIN*rh;
+ y.fillStyle='#181b22';y.fillRect(0,0,rw,rh);const bar=(p,a,b,h)=>{y.fillStyle='hsl('+h+',80%,60%)';y.fillRect(X(p)-kw/2,Y(b),kw,Math.max(4*d,Y(a)-Y(b)))};
+ for(let i=notes.length-1;i>=0;i--){const n=notes[i];if(n.e<t-WIN){if(n.s<t-WIN-10)break;continue}bar(n.p,n.s,n.e,n.hue)}
+ for(const m in st){const S=st[m];if(S.on)bar(+m,S.s,t,S.h.length?S.h[S.h.length-1]:0)}}
 /* analysis */
 let stopAna=false;$('anaCancel').onclick=()=>{stopAna=true};
 const hd=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
@@ -261,11 +279,12 @@ $('goAnalyze').onclick=async()=>{
  const G=keyGeom(),base=getBase(G);if(!base){show('cal');$('calMsg').textContent='Still learning the keyboard. Wait a moment and try again.';return}
  const W=vid.videoWidth,H=vid.videoHeight,oc=document.createElement('canvas');oc.width=W;oc.height=H;
  const ox=oc.getContext('2d',{willReadFrequently:true}),list=G.list,st={},notes=[];let skipped=0,seen=0;list.forEach(m=>st[m]={on:false,s:0,h:[]});
- const push=(m,S,t)=>{if(t-S.s>=.04)notes.push({p:m,s:S.s,e:t,hue:circMean(S.h)})};
- const B2=base.map(p=>p.map(c=>c.slice()));
+ const push=(m,S,t)=>{if(t-S.s<.07)return;const L=S.last;if(L&&S.s-L.e<.05){L.e=t;return}const n={p:m,s:S.s,e:t,hue:circMean(S.h)};notes.push(n);S.last=n};
+ const B2=base.map(p=>p.map(c=>c.slice()));let lastPx=null,lastValid=true,lastDraw=0;
+ $('anaBar').classList.toggle('indet',live);$('anaPct').textContent=live?'0:00':'0%';
  const sample=t=>{ox.drawImage(vid,0,0,W,H);seen++;const cur=readKeys(ox,1,G);let ok=0;
   const px=cur.map((c,i)=>{const J=judge(c,B2[i]);if(J.ok)ok++;return J});
-  if(ok<list.length*.6){skipped++;return}
+  lastPx=px;lastValid=ok>=list.length*.6;if(!lastValid){skipped++;return}
   list.forEach((m,i)=>{const q=px[i],S=st[m];
    if(q.quiet)for(let j=0;j<2;j++)for(let ch=0;ch<3;ch++)B2[i][j][ch]=B2[i][j][ch]*.97+cur[i][j][ch]*.03;
    if(q.lit&&S.on&&t-S.s>8){B2[i]=cur[i].map(a=>a.slice());S.on=false;return}
@@ -278,7 +297,9 @@ $('goAnalyze').onclick=async()=>{
   function step(now,meta){if(done)return;if(stopAna){if(!live)vid.pause();return fin()}let t;
    if(live){const r=performance.now()/1000-t0,dt=r-lastR;lastR=r;const sk=skipped;t=r-skipT;sample(t);if(skipped>sk)skipT+=dt;tLast=t;$('prog').style.width='100%'}
    else{t=meta?meta.mediaTime:vid.currentTime;sample(t);$('prog').style.width=(100*t/vid.duration)+'%'}
-   $('anaInfo').textContent=(live&&!notes.length?'Press play on YouTube now. ':'')+fmt(t)+(live?'':' / '+fmt(vid.duration))+' · '+notes.length+' notes found'+(skipped?' · skipping non-keyboard frames (ads)':'');
+   const pn=performance.now();if(pn-lastDraw>90&&lastPx){lastDraw=pn;drawAna(G,ox,lastPx,lastValid,notes,st,t);
+    const left=live?0:(vid.duration-t)/(+$('aSpeed').value||1);$('anaPct').textContent=live?fmt(t):Math.round(100*t/vid.duration)+'%';
+    $('anaInfo').textContent=(live&&!notes.length?'Press play on YouTube now · ':'')+notes.length+' notes found'+(live?'':' · '+fmt(t)+' of '+fmt(vid.duration)+' · about '+fmt(left)+' left')}
    if(vid.ended)return fin();next()}
   if(live)next();else vid.play().then(next).catch(err=>{msg('Could not play the video: '+err.message);stopAna=true;fin()})});
  vid.onended=null;const wasLive=live,dur=live?tLast:vid.duration;if(live)endLive();else vid.pause();park();
