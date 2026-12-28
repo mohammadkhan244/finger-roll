@@ -41,7 +41,7 @@ Then tap **Choose video** and pick the recording. If you have a MIDI file for th
 ### 2. Check the keyboard
 Finger Roll **finds the keyboard and its size for you**: a red box around the keys, with a dot on every key. If the box is off, drag its edges onto the keys and pick the keyboard size.
 
-**Videos that show only part of the keyboard:** Finger Roll can't know for sure which octave it is, so it guesses (around middle C) and labels every C on the keys (C2, C3, **C4 middle**…). If the labels don't match the video, tap **◀ Octave** or **Octave ▶**. Already scanned a song in the wrong octave? Use **Octave −** / **Octave +** on the practice screen.
+**Videos that show only part of the keyboard:** Finger Roll can't know for sure which octave it is, so it guesses (around middle C) and labels every C on the keys (C2, C3, C4…, with middle C in purple). If the labels don't match the video, tap **◀ Octave** or **Octave ▶**. Already scanned a song in the wrong octave? Use **Octave −** / **Octave +** on the practice screen.
 
 **Check it before you scan:** scrub to a moment when keys are pressed. Those keys get a **big red dot**, and the line under the video should read *Keyboard match 90%+*. If the pressed keys get no dot, move the box.
 
