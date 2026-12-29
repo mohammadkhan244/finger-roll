@@ -356,12 +356,12 @@ function finger(all,hand){const ns=all.filter(n=>n.hand===hand).sort((a,b)=>a.s-
  let bi=prev.reduce((b,x,i)=>x.cost<prev[b].cost?i:b,0);
  for(let i=ev.length-1;i>=0;i--){const e=ev[i];e.ns.forEach(n=>n.f=0);e.use.forEach((n,j)=>n.f=e.c[bi].fs[j]);bi=bk[i][bi].back}}
 function finish(name,notes,dur,url){notes.sort((a,b)=>a.s-b.s);finger(notes,'L');finger(notes,'R');
- const s={id:''+Date.now(),name,duration:dur,notes:notes.map(n=>[n.p,+n.s.toFixed(3),+n.e.toFixed(3),n.hand,n.f||0])};upsertSong(s);openPractice(s,url)}
+ const s={id:''+Date.now(),name,duration:dur,ped:notes.ped||[],notes:notes.map(n=>[n.p,+n.s.toFixed(3),+n.e.toFixed(3),n.hand,n.f||0])};upsertSong(s);openPractice(s,url)}
 
 /* MIDI */
 function parseMidi(buf){const d=new DataView(buf);let p=0;const str=n=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(d.getUint8(p+i));return s};
  if(str(4)!=='MThd')throw Error('Not a MIDI file');const hl=d.getUint32(4),ntr=d.getUint16(10),div=d.getUint16(12);p=8+hl;
- if(div&0x8000)throw Error('This MIDI timing format is not supported');const tempos=[],tracks=[];
+ if(div&0x8000)throw Error('This MIDI timing format is not supported');const tempos=[],tracks=[],pedEv=[];
  for(let t=0;t<ntr&&p<d.byteLength;t++){const id=str(4),len=d.getUint32(p+4);p+=8;const end=p+len;if(id!=='MTrk'){p=end;continue}
   let tick=0,rs=0;const on={},ns=[];const vlq=()=>{let v=0,b;do{b=d.getUint8(p++);v=(v<<7)|(b&127)}while(b&128);return v};
   while(p<end){tick+=vlq();let s=d.getUint8(p);if(s&128){p++;if(s<0xF0)rs=s}else s=rs;
@@ -369,6 +369,7 @@ function parseMidi(buf){const d=new DataView(buf);let p=0;const str=n=>{let s=''
    else if(s===0xF0||s===0xF7)p+=vlq();
    else{const hi=s&0xF0,ch=s&15,a=d.getUint8(p++),b=(hi===0xC0||hi===0xD0)?0:d.getUint8(p++),k=ch*128+a;
     if(ch===9)continue;
+    if(hi===0xB0&&a===64)pedEv.push([tick,b>=64]);
     if(hi===0x90&&b>0)(on[k]=on[k]||[]).push(tick);
     else if(hi===0x80||(hi===0x90&&b===0)){const st=on[k]&&on[k].shift();if(st!==undefined)ns.push({p:a,ts:st,te:tick,ch})}}}
   p=end;tracks.push(ns)}
@@ -377,7 +378,8 @@ function parseMidi(buf){const d=new DataView(buf);let p=0;const str=n=>{let s=''
  let gs=tracks.filter(t=>t.length);if(gs.length===1){const by={};gs[0].forEach(n=>(by[n.ch]=by[n.ch]||[]).push(n));gs=Object.values(by)}
  const out=[];if(gs.length>=2){const av=gs.map(g=>g.reduce((a,n)=>a+n.p,0)/g.length),li=av.indexOf(Math.min(...av));gs.forEach((g,i)=>g.forEach(n=>out.push({p:n.p,s:sec(n.ts),e:sec(n.te),hand:i===li?'L':'R'})))}
  else gs.flat().forEach(n=>out.push({p:n.p,s:sec(n.ts),e:sec(n.te),hand:n.p<60?'L':'R'}));
- return out.filter(n=>n.p>=21&&n.p<=108)}
+ const res=out.filter(n=>n.p>=21&&n.p<=108);pedEv.sort((a,b)=>a[0]-b[0]);let ps=null;res.ped=[];
+ for(const[tk,dn]of pedEv){if(dn&&ps==null)ps=sec(tk);else if(!dn&&ps!=null){res.ped.push([+ps.toFixed(3),+sec(tk).toFixed(3)]);ps=null}}return res}
 $('midIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const ns=parseMidi(await f.arrayBuffer());if(!ns.length)throw Error('No notes in this file');msg('');
   finish(f.name.replace(/\.[^.]+$/,''),ns,Math.max(...ns.map(n=>n.e))+1,null)}catch(err){msg(err.message)}};
@@ -421,14 +423,16 @@ function upd(){document.querySelectorAll('#hands button').forEach(b=>b.classList
  $('synthT').classList.toggle('on',synthOn);$('synthT').textContent=synthOn?'Tones on':'Tones off';
  $('muteV').style.display=$('vidT').style.display=hasVid?'':'none';$('addVid').style.display=hasVid?'none':'';
  $('muteV').classList.toggle('on',!pv.muted);$('vidT').classList.toggle('on',pv.style.display==='block')}
-let bmEditing=false;
+let bmEditing=false,bmNaming=null;
 function renderBm(){const L=$('bmList'),bm=song.bm||[];L.innerHTML='';$('bmEdit').style.display=bm.length?'':'none';$('bmEdit').textContent=bmEditing?'Done':'Edit';
- if(!bm.length){L.innerHTML='<span class="tag">Tap ★ Bookmark to mark a spot you want to come back to.</span>';return}
+ if(!bm.length){L.innerHTML='<span class="tag">Tap ★ Bookmark to mark a spot, give it a name (like Chorus), and tap it later to jump back.</span>';return}
  bm.forEach((b,i)=>{if(bmEditing){const inp=document.createElement('input'),x=document.createElement('button');inp.value=b.name;inp.className='txt';inp.style.cssText='flex:none;width:9em';inp.setAttribute('aria-label','Bookmark name');
    inp.oninput=()=>{b.name=inp.value;persist()};x.textContent='×';x.setAttribute('aria-label','Delete bookmark');x.onclick=()=>{bm.splice(i,1);persist();renderBm()};L.append(inp,x)}
+  else if(b===bmNaming){const inp=document.createElement('input'),ok=document.createElement('button');inp.value=b.name;inp.className='txt';inp.style.cssText='flex:none;width:10em';inp.setAttribute('aria-label','Name this bookmark');
+   const save=()=>{b.name=inp.value.trim()||b.name;bmNaming=null;persist();renderBm()};inp.onkeydown=e=>{if(e.key==='Enter')save()};ok.textContent='Save name';ok.className='primary';ok.onclick=save;L.append(inp,ok);setTimeout(()=>{inp.focus();inp.select()},0)}
   else{const c=document.createElement('button');c.textContent=(b.name||'Bookmark')+' · '+fmt(b.t);c.onclick=()=>seek(b.t);L.append(c)}})}
-$('bmAdd').onclick=()=>{const t=now(),bm=song.bm=song.bm||[];if(!bm.some(b=>Math.abs(b.t-t)<1)){bm.push({t,name:'Bookmark '+(bm.length+1)});bm.sort((a,b)=>a.t-b.t);persist()}
- renderBm();$('bmAdd').textContent='Saved ✓';setTimeout(()=>$('bmAdd').textContent='★ Bookmark',1200)};
+$('bmAdd').onclick=()=>{const t=now(),bm=song.bm=song.bm||[];let b=bm.find(x=>Math.abs(x.t-t)<1);if(!b){b={t,name:'Bookmark '+(bm.length+1)};bm.push(b);bm.sort((a,c)=>a.t-c.t);persist()}
+ bmEditing=false;bmNaming=b;renderBm()};
 $('bmEdit').onclick=()=>{bmEditing=!bmEditing;renderBm()};
 function persist(){song.notes=N.map(n=>[n.p,n.s,n.e,n.hand,n.f]);upsertSong(song)}
 function resize(){dpr=devicePixelRatio||1;const r=rc.getBoundingClientRect();rc.width=r.width*dpr;rc.height=r.height*dpr}
@@ -451,6 +455,10 @@ function draw(t){const W=rc.width/dpr,H=rc.height/dpr;rx.setTransform(dpr,0,0,dp
  for(const blk of[false,true])for(let m=range[0];m<=range[1];m++){const k=keys[m];if(k.black!==blk)continue;const an=on[m],lit=an&&act(an.hand),bw=blk?ww*.62:ww,h=blk?kh*.6:kh,x=k.x-bw/2;
   rx.fillStyle=lit?COL[an.hand]:blk?'#111':'#f4f4f4';rx.fillRect(x+(blk?0:.5),hy,bw-(blk?0:1),h);
   if(lit&&an.f){const fs=Math.min(bw*.85,24)|0;rx.fillStyle=blk?'#fff':'#111';rx.font='700 '+fs+'px system-ui';rx.fillText(an.f,k.x,hy+h-fs)}}
+ if(song.ped&&song.ped.length){let down=false;rx.font='700 12px system-ui';rx.textAlign='left';rx.textBaseline='bottom';
+  for(const[a,b]of song.ped){if(b<t||a>t+WIN)continue;if(a<=t)down=true;const ya=Y(a),yb=Y(b);rx.fillStyle='rgba(46,204,113,.12)';rx.fillRect(0,Math.max(0,yb),W,Math.min(hy,ya)-Math.max(0,yb));
+   rx.fillStyle='#2ecc71';if(ya<hy&&ya>0){rx.fillRect(0,ya-2,W,2);rx.fillText('Pedal down',6,ya-4)}if(yb<hy&&yb>0){rx.fillRect(0,yb,W,1);rx.fillText('Pedal up',6,yb-2)}}
+  if(down){rx.fillStyle='#2ecc71';rx.beginPath();rx.roundRect?rx.roundRect(W-120,hy-34,112,26,8):rx.rect(W-120,hy-34,112,26);rx.fill();rx.fillStyle='#062';rx.textAlign='center';rx.textBaseline='middle';rx.fillText('PEDAL DOWN',W-64,hy-21)}rx.textAlign='center';rx.textBaseline='middle'}
  rx.fillStyle='#7c5cff';rx.fillRect(0,hy-2,W,3);
  rx.textBaseline='alphabetic';const lf=Math.max(10,Math.min(ww*.55,14));rx.font='700 '+lf+'px system-ui';
  for(let m=range[0];m<=range[1];m++)if(m%12===0){const x=keys[m].x;if(m===60){rx.fillStyle='#7c5cff';rx.fillRect(x-ww/2+1,H-lf-8,ww-2,lf+6);rx.fillStyle='#fff'}else rx.fillStyle='#555';rx.fillText(nn(m),x,H-6)}}
